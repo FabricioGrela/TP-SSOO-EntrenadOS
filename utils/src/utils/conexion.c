@@ -1,9 +1,4 @@
-#include <utils/conexion.h>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <netdb.h>
-#include <string.h>
-#include <unistd.h>
+#include "conexion.h"
 
 int crear_conexion(char* ip, char* puerto, t_log* logger) {
     struct addrinfo hints, *server_info;
@@ -37,4 +32,47 @@ int crear_conexion(char* ip, char* puerto, t_log* logger) {
 
     freeaddrinfo(server_info);
     return fd_conexion;
+}
+
+int iniciar_servidor(char* ip, char* puerto, t_log* logger) {
+    int socket_servidor;
+    struct addrinfo hints, *servinfo;
+
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE;
+
+    getaddrinfo(ip, puerto, &hints, &servinfo);
+
+    socket_servidor = socket(servinfo->ai_family, servinfo->ai_socktype, servinfo->ai_protocol);
+
+    int yes = 1;
+    setsockopt(socket_servidor, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+
+    if (bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen) == -1) {
+        log_error(logger, "Error al intentar hacer bind en el puerto %s", puerto);
+        freeaddrinfo(servinfo);
+        return -1;
+    }
+
+    listen(socket_servidor, SOMAXCONN);
+
+    log_info(logger, "Servidor levantado correctamente en el puerto %s", puerto);
+
+    freeaddrinfo(servinfo);
+
+    return socket_servidor;
+}
+
+int esperar_cliente(int socket_servidor, t_log* logger) {
+    int socket_cliente = accept(socket_servidor, NULL, NULL);
+
+    if (socket_cliente != -1) {
+        log_info(logger, "¡Se conectó un nuevo cliente! (FD: %d)", socket_cliente);
+    } else {
+        log_error(logger, "Error al aceptar una nueva conexión de cliente");
+    }
+
+    return socket_cliente;
 }

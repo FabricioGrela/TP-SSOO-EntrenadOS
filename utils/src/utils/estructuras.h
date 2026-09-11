@@ -1,5 +1,5 @@
-#ifndef ESTRUCTURAS_H_
-#define ESTRUCTURAS_H_
+#ifndef ESTRUCTURASH
+#define ESTRUCTURASH
 
 #include <stdint.h>
 #include <commons/collections/list.h>

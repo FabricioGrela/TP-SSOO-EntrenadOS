@@ -1,78 +1,79 @@
 #include "conexion.h"
-
+ 
 int crear_conexion(char* ip, char* puerto, t_log* logger) {
-    struct addrinfo hints, *server_info;
-
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-
-    int err = getaddrinfo(ip, puerto, &hints, &server_info);
-    if (err != 0) {
-        log_error(logger, "Error en getaddrinfo: %s", gai_strerror(err));
-        return -1;
-    }
-
-    int fd_conexion = socket(server_info->ai_family,
-                              server_info->ai_socktype,
-                              server_info->ai_protocol);
-
-    if (fd_conexion == -1) {
-        log_error(logger, "No se pudo crear el socket");
-        freeaddrinfo(server_info);
-        return -1;
-    }
-
-    if (connect(fd_conexion, server_info->ai_addr, server_info->ai_addrlen) == -1) {
-        log_error(logger, "No se pudo conectar a %s:%s", ip, puerto);
-        freeaddrinfo(server_info);
-        close(fd_conexion);
-        return -1;
-    }
-
-    freeaddrinfo(server_info);
-    return fd_conexion;
-}
-
-int iniciar_servidor(char* ip, char* puerto, t_log* logger) {
-    int socket_servidor;
     struct addrinfo hints, *servinfo;
-
-    memset(&hints, 0, sizeof(hints));
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+ 
+    if (getaddrinfo(ip, puerto, &hints, &servinfo) != 0) {
+        if (logger) log_error(logger, "No se pudo resolver %s:%s", ip, puerto);
+        return -1;
+    }
+ 
+    int socket_cliente = socket(servinfo->ai_family, servinfo->ai_socktype, servinfo->ai_protocol);
+ 
+    if (connect(socket_cliente, servinfo->ai_addr, servinfo->ai_addrlen) == -1) {
+        if (logger) log_error(logger, "No se pudo conectar a %s:%s", ip, puerto);
+        freeaddrinfo(servinfo);
+        close(socket_cliente);
+        return -1;
+    }
+ 
+    freeaddrinfo(servinfo);
+ 
+    return socket_cliente;
+}
+ 
+int iniciar_servidor(char* ip, char* puerto, t_log* logger) {
+    struct addrinfo hints, *servinfo;
+    memset(&hints, 0, sizeof hints);
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_flags = AI_PASSIVE;
-
-    getaddrinfo(ip, puerto, &hints, &servinfo);
-
-    socket_servidor = socket(servinfo->ai_family, servinfo->ai_socktype, servinfo->ai_protocol);
-
-    int yes = 1;
-    setsockopt(socket_servidor, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-
-    if (bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen) == -1) {
-        log_error(logger, "Error al intentar hacer bind en el puerto %s", puerto);
-        freeaddrinfo(servinfo);
+ 
+    // Si "ip" es NULL, getaddrinfo con AI_PASSIVE devuelve una dirección
+    // que permite escuchar en todas las interfaces disponibles.
+    if (getaddrinfo(ip, puerto, &hints, &servinfo) != 0) {
+        if (logger) log_error(logger, "No se pudo resolver el puerto %s", puerto);
         return -1;
     }
-
-    listen(socket_servidor, SOMAXCONN);
-
-    log_info(logger, "Servidor levantado correctamente en el puerto %s", puerto);
-
+ 
+    int socket_servidor = socket(servinfo->ai_family, servinfo->ai_socktype, servinfo->ai_protocol);
+ 
+    int reuse = 1;
+    setsockopt(socket_servidor, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+ 
+    if (bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen) != 0) {
+        if (logger) log_error(logger, "No se pudo hacer bind en el puerto %s", puerto);
+        freeaddrinfo(servinfo);
+        close(socket_servidor);
+        return -1;
+    }
+ 
+    if (listen(socket_servidor, SOMAXCONN) != 0) {
+        if (logger) log_error(logger, "No se pudo escuchar en el puerto %s", puerto);
+        freeaddrinfo(servinfo);
+        close(socket_servidor);
+        return -1;
+    }
+ 
     freeaddrinfo(servinfo);
-
+ 
+    if (logger) log_info(logger, "Servidor listo para escuchar en el puerto %s", puerto);
+ 
     return socket_servidor;
 }
-
+ 
 int esperar_cliente(int socket_servidor, t_log* logger) {
-    int socket_cliente = accept(socket_servidor, NULL, NULL);
-
-    if (socket_cliente != -1) {
-        log_info(logger, "¡Se conectó un nuevo cliente! (FD: %d)", socket_cliente);
-    } else {
-        log_error(logger, "Error al aceptar una nueva conexión de cliente");
+    struct sockaddr_storage direccion_cliente;
+    socklen_t tam_direccion = sizeof(direccion_cliente);
+ 
+    int socket_cliente = accept(socket_servidor, (struct sockaddr*) &direccion_cliente, &tam_direccion);
+ 
+    if (socket_cliente == -1 && logger) {
+        log_error(logger, "Fallo al aceptar una nueva conexión");
     }
-
+ 
     return socket_cliente;
 }

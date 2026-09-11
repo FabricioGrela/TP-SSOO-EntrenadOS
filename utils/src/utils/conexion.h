@@ -1,5 +1,5 @@
-#ifndef CONEXION_H_
-#define CONEXION_H_
+#ifndef CONEXIONH
+#define CONEXIONH
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,11 +19,27 @@ typedef struct
 } t_args_cliente;
 
 
-/**
- * @brief Se conecta como cliente TCP a la IP/puerto indicados.
- * @return El file descriptor de la conexion, o -1 si falla.
- */
+/*
+
+    @brief Se conecta como cliente TCP a la IP/puerto indicados.
+    @return El file descriptor de la conexion, o -1 si falla.*/
+
 int crear_conexion(char* ip, char* puerto, t_log* logger);
+
+/*
+
+    @brief Crea un socket servidor: hace socket() + bind() + listen().
+    Pasar NULL como ip para escuchar en todas las interfaces disponibles.
+    @return El file descriptor del socket servidor, o -1 si falla.*/
+
 int iniciar_servidor(char* ip, char* puerto, t_log* logger);
+
+/*
+ 
+
+    @brief Bloquea hasta que llegue una conexión entrante al socket servidor.
+    @return El file descriptor del socket del cliente ya conectado.*/
+
+int esperar_cliente(int socket_servidor, t_log* logger);
 
 #endif

@@ -1,8 +1,9 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <utils/conexion.h>
 #include <utils/paquete.h>
-#include <utils/op_code.h>
+#include <utils/buffer.h>
 
 int main(int argc, char* argv[]) {
     if (argc < 3) {
@@ -21,21 +22,30 @@ int main(int argc, char* argv[]) {
 
     printf("Conectado a la Placa. Enviando handshake...\n");
 
-    // Nos identificamos como si fuéramos un Core
-    t_paquete* handshake = crear_paquete(HANDSHAKE_CORE);
+    t_paquete* handshake = paquete_create(HANDSHAKE_CORE);
     enviar_paquete(handshake, socket_cliente);
-    eliminar_paquete(handshake);
+    paquete_destroy(handshake);
 
     printf("Enviando mensaje de prueba...\n");
-    enviar_mensaje("Hola Placa, soy un Core de prueba", socket_cliente, MENSAJE);
+    char* texto = "Hola Placa, soy un Core de prueba";
+    uint32_t tam_buffer = sizeof(uint32_t) + strlen(texto) + 1;
 
-    op_code cod_respuesta = recibir_operacion(socket_cliente);
-    if (cod_respuesta == MENSAJE) {
-        char* respuesta = recibir_mensaje(socket_cliente);
-        printf("Respuesta de la Placa: %s\n", respuesta);
-        free(respuesta);
+    t_buffer* buffer = buffer_create(tam_buffer);
+    buffer_add_string(buffer, texto);
+
+    t_paquete* paquete = paquete_create(PAQUETE_PRUEBA);
+    paquete->buffer = buffer;
+    enviar_paquete(paquete, socket_cliente);
+    paquete_destroy(paquete);
+
+    t_paquete* respuesta = recibir_paquete(socket_cliente);
+    if (respuesta != NULL && respuesta->codigo_operacion == PAQUETE_PRUEBA) {
+        char* mensaje = buffer_read_string(respuesta->buffer);
+        printf("Respuesta de la Placa: %s\n", mensaje);
+        free(mensaje);
+        paquete_destroy(respuesta);
     } else {
-        printf("No se recibió la respuesta esperada (código: %d)\n", cod_respuesta);
+        printf("No se recibió la respuesta esperada\n");
     }
 
     close(socket_cliente);

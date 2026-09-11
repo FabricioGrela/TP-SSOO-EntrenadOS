@@ -1,11 +1,12 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <pthread.h>
 #include <commons/log.h>
 #include <commons/config.h>
 #include <utils/conexion.h>
 #include <utils/paquete.h>
-#include <utils/op_code.h>
+#include <utils/buffer.h>
  
 // --- Estructuras y variables globales del módulo -----------------------
  
@@ -25,7 +26,6 @@ t_config_placa* cargar_config(char* path) {
     if (config == NULL) {
         fprintf(stderr, "No se pudo encontrar el archivo de configuración: %s\n", path);
         exit(EXIT_FAILURE);
-        
     }
  
     t_config_placa* nuevo = malloc(sizeof(t_config_placa));
@@ -46,59 +46,65 @@ char* nombre_modulo(op_code codigo) {
     }
 }
  
+void responder_mensaje_prueba(int socket_cliente) {
+    char* texto = "Recibido OK";
+    uint32_t tam_buffer = sizeof(uint32_t) + strlen(texto) + 1;
+ 
+    t_buffer* buffer = buffer_create(tam_buffer);
+    buffer_add_string(buffer, texto);
+ 
+    t_paquete* respuesta = paquete_create(PAQUETE_PRUEBA);
+    respuesta->buffer = buffer;
+    enviar_paquete(respuesta, socket_cliente);
+    paquete_destroy(respuesta);
+}
+ 
 // --- Atención de un cliente (corre en su propio hilo) ----------------------
  
 void* atender_cliente(void* arg) {
     int socket_cliente = *(int*) arg;
     free(arg);
  
-        // Primer paquete esperado: el handshake de identificación.
-    op_code codigo_handshake = recibir_operacion(socket_cliente);
-
-    if (codigo_handshake == PAQUETE_DESCONEXION) {
+    // Primer paquete esperado: el handshake de identificación.
+    t_paquete* handshake = recibir_paquete(socket_cliente);
+ 
+    if (handshake == NULL) {
         log_warning(logger, "Un cliente se desconectó antes de identificarse");
         close(socket_cliente);
         return NULL;
     }
-
-    // El handshake no trae datos útiles, pero igual sigue el formato de
-    // paquete (código + tamaño + payload). Hay que leer y descartar ese
-    // buffer, aunque esté vacío, para no desincronizar la lectura de los
-    // próximos paquetes que lleguen por este socket.
-    int size_handshake;
-    void* buffer_handshake = recibir_buffer(&size_handshake, socket_cliente);
-    free(buffer_handshake);
-
+ 
     // Log obligatorio de conexión recibida
-    log_info(logger, "## Módulo: %s", nombre_modulo(codigo_handshake));
+    log_info(logger, "## Módulo: %s", nombre_modulo(handshake->codigo_operacion));
+    paquete_destroy(handshake);
  
-    // Loop de atención: por ahora solo sabemos responder a MENSAJE (prueba
-    // de conexión) y a la desconexión. Acá se van a ir agregando el resto
-    // de las operaciones de la Placa (ALLOC, obtener marco, etc.) en los
-    // próximos checks.
+    // Loop de atención: por ahora solo sabemos responder a PAQUETE_PRUEBA.
+    // Acá se van a ir agregando el resto de las operaciones de la Placa
+    // (ALLOC, obtener marco, etc.) en los próximos checks.
     while (1) {
-        op_code cod_op = recibir_operacion(socket_cliente);
+        t_paquete* paquete = recibir_paquete(socket_cliente);
  
-        switch (cod_op) {
-            case MENSAJE: {
-                char* mensaje = recibir_mensaje(socket_cliente);
+        if (paquete == NULL) {
+            log_info(logger, "## Se desconectó un cliente");
+            close(socket_cliente);
+            return NULL;
+        }
+ 
+        switch (paquete->codigo_operacion) {
+            case PAQUETE_PRUEBA: {
+                char* mensaje = buffer_read_string(paquete->buffer);
                 log_info(logger, "## Mensaje de prueba recibido: %s", mensaje);
                 free(mensaje);
- 
-                // Devolvemos algo como prueba de ida y vuelta.
-                enviar_mensaje("Recibido OK", socket_cliente, MENSAJE);
+                responder_mensaje_prueba(socket_cliente);
                 break;
             }
-            case PAQUETE_DESCONEXION: {
-                log_info(logger, "## Se desconectó un cliente (%s)", nombre_modulo(codigo_handshake));
-                close(socket_cliente);
-                return NULL;
-            }
             default: {
-                log_warning(logger, "Se recibió una operación no soportada todavía: %d", cod_op);
+                log_warning(logger, "Se recibió una operación no soportada todavía: %d", paquete->codigo_operacion);
                 break;
             }
         }
+ 
+        paquete_destroy(paquete);
     }
 }
  
@@ -119,7 +125,7 @@ int main(int argc, char* argv[]) {
         log_level_from_string(config_placa->log_level)
     );
  
-    int socket_servidor = iniciar_servidor(config_placa->puerto_escucha, logger);
+    int socket_servidor = iniciar_servidor(NULL, config_placa->puerto_escucha, logger);
     if (socket_servidor == -1) {
         log_error(logger, "No se pudo iniciar el servidor de la Placa. Abortando.");
         return EXIT_FAILURE;
@@ -143,12 +149,9 @@ int main(int argc, char* argv[]) {
         pthread_detach(hilo_cliente);
     }
  
-    // Inalcanzable con el while(1) actual, pero queda documentado para
-    // cuando se agregue una condición de corte prolija.
     config_destroy(config);
     free(config_placa);
     log_destroy(logger);
     close(socket_servidor);
     return EXIT_SUCCESS;
 }
-

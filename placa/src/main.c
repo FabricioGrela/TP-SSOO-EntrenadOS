@@ -34,80 +34,6 @@ t_config_placa* cargar_config(char* path) {
     return nuevo;
 }
  
-// --- Utilidades ------------------------------------------------------------
- 
-char* nombre_modulo(op_code codigo) {
-    switch (codigo) {
-        case HANDSHAKE_PLANIFICADOR: return "PLANIFICADOR";
-        case HANDSHAKE_CORE:         return "CORE";
-        case HANDSHAKE_PLACA:        return "PLACA";
-        case HANDSHAKE_STORAGE:      return "STORAGE";
-        default:                     return "DESCONOCIDO";
-    }
-}
- 
-void responder_mensaje_prueba(int socket_cliente) {
-    char* texto = "Recibido OK";
-    uint32_t tam_buffer = sizeof(uint32_t) + strlen(texto) + 1;
- 
-    t_buffer* buffer = buffer_create(tam_buffer);
-    buffer_add_string(buffer, texto);
- 
-    t_paquete* respuesta = paquete_create(PAQUETE_PRUEBA);
-    respuesta->buffer = buffer;
-    enviar_paquete(respuesta, socket_cliente);
-    paquete_destroy(respuesta);
-}
- 
-// --- Atención de un cliente (corre en su propio hilo) ----------------------
- 
-void* atender_cliente(void* arg) {
-    int socket_cliente = *(int*) arg;
-    free(arg);
- 
-    // Primer paquete esperado: el handshake de identificación.
-    t_paquete* handshake = recibir_paquete(socket_cliente);
- 
-    if (handshake == NULL) {
-        log_warning(logger, "Un cliente se desconectó antes de identificarse");
-        close(socket_cliente);
-        return NULL;
-    }
- 
-    // Log obligatorio de conexión recibida
-    log_info(logger, "## Módulo: %s", nombre_modulo(handshake->codigo_operacion));
-    paquete_destroy(handshake);
- 
-    // Loop de atención: por ahora solo sabemos responder a PAQUETE_PRUEBA.
-    // Acá se van a ir agregando el resto de las operaciones de la Placa
-    // (ALLOC, obtener marco, etc.) en los próximos checks.
-    while (1) {
-        t_paquete* paquete = recibir_paquete(socket_cliente);
- 
-        if (paquete == NULL) {
-            log_info(logger, "## Se desconectó un cliente");
-            close(socket_cliente);
-            return NULL;
-        }
- 
-        switch (paquete->codigo_operacion) {
-            case PAQUETE_PRUEBA: {
-                char* mensaje = buffer_read_string(paquete->buffer);
-                log_info(logger, "## Mensaje de prueba recibido: %s", mensaje);
-                free(mensaje);
-                responder_mensaje_prueba(socket_cliente);
-                break;
-            }
-            default: {
-                log_warning(logger, "Se recibió una operación no soportada todavía: %d", paquete->codigo_operacion);
-                break;
-            }
-        }
- 
-        paquete_destroy(paquete);
-    }
-}
- 
 // --- Main --------------------------------------------------------------
  
 int main(int argc, char* argv[]) {
@@ -136,16 +62,20 @@ int main(int argc, char* argv[]) {
     // Escucha activa e infinita de nuevas conexiones (Core y Planificador
     // se pueden conectar/desconectar durante toda la ejecución).
     while (1) {
-        int* socket_cliente = malloc(sizeof(int));
-        *socket_cliente = esperar_cliente(socket_servidor, logger);
- 
-        if (*socket_cliente == -1) {
-            free(socket_cliente);
+        int socket_cliente = esperar_cliente(socket_servidor, logger);
+        if (socket_cliente == -1) continue;
+
+        t_args_cliente* args = malloc(sizeof(t_args_cliente));
+        args->socket_cliente = socket_cliente;
+        args->logger = logger;
+
+        pthread_t hilo_cliente;
+        if (pthread_create(&hilo_cliente, NULL, atender_cliente, args) != 0) {
+            log_error(logger, "No se pudo crear el hilo para atender al cliente");
+            free(args);
+            close(socket_cliente);
             continue;
         }
- 
-        pthread_t hilo_cliente;
-        pthread_create(&hilo_cliente, NULL, atender_cliente, socket_cliente);
         pthread_detach(hilo_cliente);
     }
  

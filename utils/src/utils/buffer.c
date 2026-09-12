@@ -1,5 +1,5 @@
 #include <utils/buffer.h>
- 
+
 t_buffer* buffer_create(uint32_t size) {
     t_buffer* buffer = malloc(sizeof(t_buffer));
     buffer->size = size;
@@ -7,7 +7,7 @@ t_buffer* buffer_create(uint32_t size) {
     buffer->stream = malloc(size);
     return buffer;
 }
- 
+
 void buffer_destroy(t_buffer* buffer) {
     free(buffer->stream);
     free(buffer);

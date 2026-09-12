@@ -1,5 +1,7 @@
+#include "include/comunicacion.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <pthread.h>
 #include <commons/log.h>
@@ -52,7 +54,7 @@ int main(int argc, char* argv[]) {
 
     int fd_placa = crear_conexion(ip_placa, puerto_placa, logger);
     if (fd_placa == -1) {
-        log_error(logger, "No se pudo conectar al Planificador");
+        log_error(logger, "No se pudo conectar a la Placa");
         config_destroy(config);
         log_destroy(logger);
         return EXIT_FAILURE;
@@ -62,7 +64,7 @@ int main(int argc, char* argv[]) {
 
     int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
     if (fd_storage == -1) {
-        log_error(logger, "No se pudo conectar al Planificador");
+        log_error(logger, "No se pudo conectar al Storage");
         config_destroy(config);
         log_destroy(logger);
         return EXIT_FAILURE;
@@ -73,7 +75,7 @@ int main(int argc, char* argv[]) {
     // ------------------------------------------------------------
     // Paquete de prueba (ida y vuelta) con el Storage
     // ------------------------------------------------------------
-    
+
     t_paquete* paquete_prueba = paquete_create(PAQUETE_PRUEBA);
     char* mensaje = "Mensaje de prueba";
     uint32_t tam_buffer = sizeof(uint32_t) + strlen(mensaje) + 1;
@@ -115,7 +117,7 @@ int main(int argc, char* argv[]) {
         args->logger = logger;
 
         pthread_t hilo_cliente;
-        if (pthread_create(&hilo_cliente, NULL, atender_cliente, args) != 0) {
+        if (pthread_create(&hilo_cliente, NULL, router_de_clientes, args) != 0) {
             log_error(logger, "No se pudo crear el hilo para atender al cliente");
             free(args);
             close(socket_cliente);

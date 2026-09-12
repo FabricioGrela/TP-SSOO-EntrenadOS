@@ -1,9 +1,14 @@
+#include "include/comunicacion.h"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include "../../utils/src/utils/conexion.h"
-#include "../../utils/src/utils/estructuras.h"
 #include "../../utils/src/utils/paquete.h"
+
+// Declaracion adelantada: le avisamos al compilador que esta funcion existe
+// (y con que firma) antes de usarla en router_de_clientes, que esta definida
+// mas abajo en el archivo.
+void manejar_core(t_args_cliente* args);
 
 void *router_de_clientes(void *arg) {
     t_args_cliente *args = (t_args_cliente *)arg;

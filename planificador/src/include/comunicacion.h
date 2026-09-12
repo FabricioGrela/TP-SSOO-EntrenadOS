@@ -1,7 +1,11 @@
-#ifndef COMUNICACION_H
-#define COMUNICACION_H
+#ifndef COMUNICACION_H_
+#define COMUNICACION_H_
 
+#include <utils/conexion.h>
 
-void* router_de_clientes(void *arg);
+// Funcion que corre en su propio hilo por cada cliente que se conecta al
+// servidor del Planificador (Cores, por ahora). Hace el handshake de
+// identificación y deriva la atención según qué tipo de módulo se conectó.
+void* router_de_clientes(void* arg);
 
 #endif

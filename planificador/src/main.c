@@ -75,7 +75,13 @@ int main(int argc, char* argv[]) {
     // ------------------------------------------------------------
     
     t_paquete* paquete_prueba = paquete_create(PAQUETE_PRUEBA);
-    paquete_prueba->buffer = buffer_create(0);
+    char* mensaje = "Mensaje de prueba";
+    uint32_t tam_buffer = sizeof(uint32_t) + strlen(mensaje) + 1;
+    t_buffer* buffer = buffer_create(tam_buffer);
+    buffer_add_string(buffer, mensaje);
+
+    paquete_prueba->buffer = buffer;
+
     enviar_paquete(paquete_prueba, fd_storage);
     paquete_destroy(paquete_prueba);
 
@@ -90,8 +96,8 @@ int main(int argc, char* argv[]) {
     // ------------------------------------------------------------
     // Servidor multihilo para los Cores
     // ------------------------------------------------------------
-    int servidor = iniciar_servidor(NULL, puerto_escucha, logger);
-    if (servidor == -1) {
+    int socket_servidor = iniciar_servidor(NULL, puerto_escucha, logger);
+    if (socket_servidor == -1) {
         log_error(logger, "Fallo al iniciar el servidor. Cerrando módulo.");
         close(fd_storage);
         close(fd_placa);
@@ -101,16 +107,20 @@ int main(int argc, char* argv[]) {
     }
 
     while (1) {
-        int* socket_cliente = malloc(sizeof(int));
-        *socket_cliente = esperar_cliente(servidor, logger);
- 
-        if (*socket_cliente == -1) {
-            free(socket_cliente);
+        int socket_cliente = esperar_cliente(socket_servidor, logger);
+        if (socket_cliente == -1) continue;
+
+        t_args_cliente* args = malloc(sizeof(t_args_cliente));
+        args->socket_cliente = socket_cliente;
+        args->logger = logger;
+
+        pthread_t hilo_cliente;
+        if (pthread_create(&hilo_cliente, NULL, atender_cliente, args) != 0) {
+            log_error(logger, "No se pudo crear el hilo para atender al cliente");
+            free(args);
+            close(socket_cliente);
             continue;
         }
- 
-        pthread_t hilo_cliente;
-        pthread_create(&hilo_cliente, NULL, atender_cliente, socket_cliente);
         pthread_detach(hilo_cliente);
     }
 

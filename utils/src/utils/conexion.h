@@ -8,6 +8,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <commons/log.h>
+#include "paquete.h"
 
 typedef struct
 {
@@ -29,6 +30,12 @@ int esperar_cliente(int socket_servidor, t_log* logger);
 // Devuelve el file descriptor del socket, o -1 si no se pudo conectar.
 int crear_conexion(char* ip, char* puerto, t_log* logger);
 
-int conectar_y_handshake(char* ip, char* puerto, char* nombre, t_log* logger);
+char* nombre_modulo(op_code codigo);
+
+int handshake(int fd, char* nombre, op_code codigo, t_log* logger);
+
+void responder_mensaje_prueba(int socket_cliente);
+
+void* atender_cliente(void* arg);
 
 #endif

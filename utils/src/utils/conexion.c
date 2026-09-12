@@ -77,3 +77,105 @@ int crear_conexion(char* ip, char* puerto, t_log* logger) {
     freeaddrinfo(server_info);
     return fd_conexion;
 }
+
+char* nombre_modulo(op_code codigo) {
+    switch (codigo) {
+        case HANDSHAKE_PLANIFICADOR: return "PLANIFICADOR";
+        case HANDSHAKE_CORE:         return "CORE";
+        case HANDSHAKE_PLACA:        return "PLACA";
+        case HANDSHAKE_STORAGE:      return "STORAGE";
+        default:                     return "DESCONOCIDO";
+    }
+}
+
+int handshake(int fd, char* nombre, op_code codigo, t_log* logger) {
+    
+    t_paquete* paquete = paquete_create(codigo);
+    paquete->buffer = buffer_create(0);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+
+    t_paquete* rta = recibir_paquete(fd);
+    if (rta == NULL) {
+        log_error(logger, "%s cerró la conexión durante el handshake", nombre_modulo(codigo));
+        close(fd);
+        return -1;
+    }
+    if (rta->codigo_operacion != HANDSHAKE_OK) {
+        log_error(logger, "Handshake con %s rechazado (código %d)", nombre_modulo(codigo), rta->codigo_operacion);
+        paquete_destroy(rta);
+        close(fd);
+        return -1;
+    }
+    paquete_destroy(rta);
+
+    log_info(logger, "Conectado a %s exitosamente", nombre);
+    return fd;
+}
+
+void responder_mensaje_prueba(int socket_cliente) {
+    char* texto = "Recibido OK";
+    uint32_t tam_buffer = sizeof(uint32_t) + strlen(texto) + 1;
+ 
+    t_buffer* buffer = buffer_create(tam_buffer);
+    buffer_add_string(buffer, texto);
+ 
+    t_paquete* respuesta = paquete_create(HANDSHAKE_OK);
+    respuesta->buffer = buffer;
+    enviar_paquete(respuesta, socket_cliente);
+    paquete_destroy(respuesta);
+}
+ 
+ 
+void* atender_cliente(void* arg) {
+    t_args_cliente *args = (t_args_cliente *)arg;
+    int socket = args->socket_cliente;
+
+    // Primer paquete esperado: el handshake de identificación.
+    t_paquete* handshake = recibir_paquete(socket);
+ 
+    if (handshake == NULL) {
+        log_warning(args->logger, "Un cliente se desconectó antes de identificarse");
+        close(socket);
+        return NULL;
+    }
+ 
+    // Log obligatorio de conexión recibida
+    log_info(args->logger, "## Módulo: %s", nombre_modulo(handshake->codigo_operacion));
+    paquete_destroy(handshake);
+ 
+    // Loop de atención: por ahora solo sabemos responder a PAQUETE_PRUEBA.
+    // Acá se van a ir agregando el resto de las operaciones de la Placa
+    // (ALLOC, obtener marco, etc.) en los próximos checks.
+
+    t_paquete* paquete_ok = paquete_create(HANDSHAKE_OK);
+    paquete_ok->buffer = buffer_create(0);
+    enviar_paquete(paquete_ok, socket);
+    paquete_destroy(paquete_ok);
+
+    while (1) {
+        t_paquete* paquete = recibir_paquete(socket);
+ 
+        if (paquete == NULL) {
+            log_info(args->logger, "## Se desconectó un cliente");
+            close(socket);
+            return NULL;
+        }
+ 
+        switch (paquete->codigo_operacion) {
+            case PAQUETE_PRUEBA: {
+                char* mensaje = buffer_read_string(paquete->buffer);
+                log_info(args->logger, "## Mensaje de prueba recibido: %s", mensaje);
+                free(mensaje);
+                responder_mensaje_prueba(socket);
+                break;
+            }
+            default: {
+                log_warning(args->logger, "Se recibió una operación no soportada todavía: %d", paquete->codigo_operacion);
+                break;
+            }
+        }
+ 
+        paquete_destroy(paquete);
+    }
+}

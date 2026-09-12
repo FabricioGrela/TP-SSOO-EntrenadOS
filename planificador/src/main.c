@@ -7,41 +7,6 @@
 #include <utils/buffer.h>
 #include <utils/paquete.h>
 #include <utils/conexion.h>
-#include "include/comunicacion.h"
-
-//  ./bin/planificador [Archivo Config] [Path Job Inicial]
-
-// Se conecta a un módulo y completa el handshake (envío + confirmación).
-// Devuelve el fd de la conexión, o -1 si algo falló.
-int conectar_y_handshake(char* ip, char* puerto, char* nombre, t_log* logger) {
-    int fd = crear_conexion(ip, puerto, logger);
-    if (fd == -1) {
-        log_error(logger, "No se pudo conectar a %s (%s:%s)", nombre, ip, puerto);
-        return -1;
-    }
-
-    t_paquete* handshake = paquete_create(HANDSHAKE_PLANIFICADOR);
-    handshake->buffer = buffer_create(0);
-    enviar_paquete(handshake, fd);
-    paquete_destroy(handshake);
-
-    t_paquete* rta = recibir_paquete(fd);
-    if (rta == NULL) {
-        log_error(logger, "%s cerró la conexión durante el handshake", nombre);
-        close(fd);
-        return -1;
-    }
-    if (rta->codigo_operacion != HANDSHAKE_OK) {
-        log_error(logger, "Handshake con %s rechazado (código %d)", nombre, rta->codigo_operacion);
-        paquete_destroy(rta);
-        close(fd);
-        return -1;
-    }
-    paquete_destroy(rta);
-
-    log_info(logger, "Conectado a %s exitosamente", nombre);
-    return fd;
-}
 
 int main(int argc, char* argv[]) {
 
@@ -84,24 +49,31 @@ int main(int argc, char* argv[]) {
     // ------------------------------------------------------------
     // Cliente de Storage y Placa
     // ------------------------------------------------------------
-    int fd_storage = conectar_y_handshake(ip_storage, puerto_storage, "Storage", logger);
-    if (fd_storage == -1) {
+
+    int fd_placa = crear_conexion(ip_placa, puerto_placa, logger);
+    if (fd_placa == -1) {
+        log_error(logger, "No se pudo conectar al Planificador");
         config_destroy(config);
         log_destroy(logger);
         return EXIT_FAILURE;
     }
 
-    int fd_placa = conectar_y_handshake(ip_placa, puerto_placa, "Placa", logger);
-    if (fd_placa == -1) {
-        close(fd_storage);
+    handshake(fd_placa, "Placa", HANDSHAKE_PLANIFICADOR, logger);
+
+    int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
+    if (fd_storage == -1) {
+        log_error(logger, "No se pudo conectar al Planificador");
         config_destroy(config);
         log_destroy(logger);
         return EXIT_FAILURE;
     }
+
+    handshake(fd_storage, "Storage", HANDSHAKE_PLANIFICADOR, logger);
 
     // ------------------------------------------------------------
     // Paquete de prueba (ida y vuelta) con el Storage
     // ------------------------------------------------------------
+    
     t_paquete* paquete_prueba = paquete_create(PAQUETE_PRUEBA);
     paquete_prueba->buffer = buffer_create(0);
     enviar_paquete(paquete_prueba, fd_storage);
@@ -129,20 +101,16 @@ int main(int argc, char* argv[]) {
     }
 
     while (1) {
-        int socket_cliente = esperar_cliente(servidor, logger);
-        if (socket_cliente == -1) continue;
-
-        t_args_cliente* args = malloc(sizeof(t_args_cliente));
-        args->socket_cliente = socket_cliente;
-        args->logger = logger;
-
-        pthread_t hilo_cliente;
-        if (pthread_create(&hilo_cliente, NULL, router_de_clientes, args) != 0) {
-            log_error(logger, "No se pudo crear el hilo para atender al cliente");
-            free(args);
-            close(socket_cliente);
+        int* socket_cliente = malloc(sizeof(int));
+        *socket_cliente = esperar_cliente(servidor, logger);
+ 
+        if (*socket_cliente == -1) {
+            free(socket_cliente);
             continue;
         }
+ 
+        pthread_t hilo_cliente;
+        pthread_create(&hilo_cliente, NULL, atender_cliente, socket_cliente);
         pthread_detach(hilo_cliente);
     }
 

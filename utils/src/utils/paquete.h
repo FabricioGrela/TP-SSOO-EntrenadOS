@@ -1,21 +1,21 @@
 #ifndef UTILS_PAQUETE_H_
 #define UTILS_PAQUETE_H_
- 
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
-#include "buffer.h"
- 
-// Codigos de operacion del protocolo de EntrenadOS
 
+#include <utils/buffer.h>
+
+/**
+ * Codigos de operacion del protocolo de EntrenadOS.
+ * Estos valores los tenemos que definir como equipo y tienen que ser
+ * EXACTAMENTE los mismos en core, planificador, placa y storage.
+ */
 typedef enum {
-    HANDSHAKE_CORE,
+    HANDSHAKE_CORE = 0,
     HANDSHAKE_PLANIFICADOR,
     HANDSHAKE_PLACA,
     HANDSHAKE_STORAGE,
-    HANDSHAKE_OK, 
     PAQUETE_PRUEBA,
-    PAQUETE_DESCONEXION
+    PAQUETE_DESCONEXION,
+    HANDSHAKE_OK
     // Aca se van agregando el resto de las operaciones a medida que
     // avanza el TP (FETCH_INSTRUCCION, INIT_JOB, ALLOC, etc.)
 } op_code;

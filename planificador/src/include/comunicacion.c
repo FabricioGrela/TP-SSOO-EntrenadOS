@@ -1,4 +1,4 @@
-#include "include/comunicacion.h"
+#include "comunicacion.h"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>

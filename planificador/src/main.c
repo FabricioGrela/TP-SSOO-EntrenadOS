@@ -9,6 +9,14 @@
 #include <utils/buffer.h>
 #include <utils/paquete.h>
 #include <utils/conexion.h>
+#include "include/colas.h"
+#include "include/cores.h"
+#include "include/corto_plazo.h"
+#include "include/job.h"
+#include "include/largo_plazo.h"
+
+
+t_log* logger;
 
 int main(int argc, char* argv[]) {
 
@@ -32,12 +40,22 @@ int main(int argc, char* argv[]) {
     t_log_level nivel = log_level_from_string(config_get_string_value(config, "LOG_LEVEL"));
     if ((int) nivel == -1) nivel = LOG_LEVEL_INFO;
 
-    t_log* logger = log_create("planificador.log", "PLANIFICADOR", true, nivel);
+    logger = log_create("planificador.log", "PLANIFICADOR", true, nivel);
     if (logger == NULL) {
         fprintf(stderr, "No se pudo crear el archivo de log\n");
         config_destroy(config);
         return EXIT_FAILURE;
     }
+
+    // ------------------------------------------------------------
+    // Estructuras de planificación
+    // ------------------------------------------------------------
+    colas_init();
+    cores_init();
+
+    pthread_t hilo_corto_plazo;
+    pthread_create(&hilo_corto_plazo, NULL, planificador_corto_plazo, NULL);
+    pthread_detach(hilo_corto_plazo);
 
     char* ip_storage      = config_get_string_value(config, "IP_STORAGE");
     char* puerto_storage  = config_get_string_value(config, "PUERTO_STORAGE");
@@ -94,6 +112,18 @@ int main(int argc, char* argv[]) {
         log_info(logger, "Respuesta recibida del Storage - Codigo: %d", respuesta->codigo_operacion);
         paquete_destroy(respuesta);
     }
+
+    // ------------------------------------------------------------
+    // Largo plazo y Job inicial
+    // ------------------------------------------------------------
+    largo_plazo_init(config_get_int_value(config, "GRADO_MULTIPROGRAMACION"));
+
+    pthread_t hilo_largo_plazo;
+    pthread_create(&hilo_largo_plazo, NULL, planificador_largo_plazo, NULL);
+    pthread_detach(hilo_largo_plazo);
+
+    t_job* job_inicial = job_create(path_job);
+    colas_agregar_nuevo(job_inicial);
 
     // ------------------------------------------------------------
     // Servidor multihilo para los Cores

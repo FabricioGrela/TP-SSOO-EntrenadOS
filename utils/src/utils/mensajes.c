@@ -1,0 +1,82 @@
+#include <utils/mensajes.h>
+
+// ---------------- Planificador -> Core ----------------
+
+void enviar_dispatch(int fd, uint32_t jid, t_contexto* ctx) {
+    t_paquete* paquete = paquete_create(DISPATCH);
+    paquete->buffer = buffer_create(0);
+    buffer_add_uint32(paquete->buffer, jid);
+    buffer_add_contexto(paquete->buffer, ctx);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+void leer_dispatch(t_paquete* paquete, uint32_t* jid, t_contexto* ctx) {
+    *jid = buffer_read_uint32(paquete->buffer);
+    *ctx = buffer_read_contexto(paquete->buffer);
+}
+
+void enviar_interrupcion(int fd, uint32_t jid) {
+    t_paquete* paquete = paquete_create(INTERRUPCION);
+    paquete->buffer = buffer_create(0);
+    buffer_add_uint32(paquete->buffer, jid);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+uint32_t leer_interrupcion(t_paquete* paquete) {
+    return buffer_read_uint32(paquete->buffer);
+}
+
+void enviar_respuesta_syscall(int fd) {
+    t_paquete* paquete = paquete_create(RESPUESTA_SYSCALL);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+// ---------------- Core -> Planificador ----------------
+
+void enviar_devolucion_interrupcion(int fd, uint32_t jid, t_contexto* ctx) {
+    t_paquete* paquete = paquete_create(DEVOLUCION);
+    paquete->buffer = buffer_create(0);
+    buffer_add_uint32(paquete->buffer, jid);
+    buffer_add_contexto(paquete->buffer, ctx);
+    buffer_add_uint32(paquete->buffer, (uint32_t) MOTIVO_INTERRUPCION);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+t_paquete* crear_devolucion_syscall(uint32_t jid, t_contexto* ctx, t_syscall_id syscall) {
+    t_paquete* paquete = paquete_create(DEVOLUCION);
+    paquete->buffer = buffer_create(0);
+    buffer_add_uint32(paquete->buffer, jid);
+    buffer_add_contexto(paquete->buffer, ctx);
+    buffer_add_uint32(paquete->buffer, (uint32_t) MOTIVO_SYSCALL);
+    buffer_add_uint32(paquete->buffer, (uint32_t) syscall);
+    return paquete;   // el que llama agrega los parámetros, envía y destruye
+}
+
+t_devolucion leer_devolucion(t_paquete* paquete) {
+    t_devolucion dev;
+    dev.jid      = buffer_read_uint32(paquete->buffer);
+    dev.contexto = buffer_read_contexto(paquete->buffer);
+    dev.motivo   = (t_motivo) buffer_read_uint32(paquete->buffer);
+    if (dev.motivo == MOTIVO_SYSCALL) {
+        dev.syscall = (t_syscall_id) buffer_read_uint32(paquete->buffer);
+    }
+    return dev;   // si hay parámetros, quedan en el buffer para quien atienda la syscall
+}
+
+void enviar_init_job(int fd, uint32_t jid, char* nombre_archivo) {
+    t_paquete* paquete = paquete_create(INIT_JOB);
+    paquete->buffer = buffer_create(0);
+    buffer_add_uint32(paquete->buffer, jid);
+    buffer_add_string(paquete->buffer, nombre_archivo);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+char* leer_init_job(t_paquete* paquete, uint32_t* jid) {
+    *jid = buffer_read_uint32(paquete->buffer);
+    return buffer_read_string(paquete->buffer);
+}

@@ -15,7 +15,12 @@ typedef enum {
     HANDSHAKE_STORAGE,
     PAQUETE_PRUEBA,
     PAQUETE_DESCONEXION,
-    HANDSHAKE_OK
+    HANDSHAKE_OK,
+     DISPATCH,
+    INTERRUPCION,
+    DEVOLUCION,
+    INIT_JOB,
+    RESPUESTA_SYSCALL
     // Aca se van agregando el resto de las operaciones a medida que
     // avanza el TP (FETCH_INSTRUCCION, INIT_JOB, ALLOC, etc.)
 } op_code;

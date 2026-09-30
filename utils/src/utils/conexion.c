@@ -89,6 +89,6 @@ int handshake(int fd, char* nombre, op_code codigo, t_log* logger) {
         return -1;
     }
 
-    log_info(logger, "## Conectado a %s exitosamente", nombre);
+    log_info(logger, "Conectado a %s exitosamente", nombre);
     return 0;
 }

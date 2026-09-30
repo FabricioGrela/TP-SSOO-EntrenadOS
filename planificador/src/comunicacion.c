@@ -1,9 +1,10 @@
-#include "comunicacion.h"
+#include "include/comunicacion.h"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "../../utils/src/utils/conexion.h"
-#include "../../utils/src/utils/paquete.h"
+#include <utils/conexion.h>
+#include <utils/paquete.h>
+#include "include/cores.h"
 
 // Declaracion adelantada: le avisamos al compilador que esta funcion existe
 // (y con que firma) antes de usarla en router_de_clientes, que esta definida
@@ -45,6 +46,8 @@ void manejar_core(t_args_cliente* args) {
     t_paquete* ok = paquete_create(HANDSHAKE_OK);
     enviar_paquete(ok, socket);
     paquete_destroy(ok);
+
+    t_core* core = core_registrar(socket);
 
     while (1) {
         t_paquete* p = recibir_paquete(socket);

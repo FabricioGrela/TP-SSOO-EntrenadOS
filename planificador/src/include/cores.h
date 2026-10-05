@@ -17,5 +17,6 @@ t_core* core_registrar(int fd);
 t_core* cores_esperar_libre(void);
 void core_asignar_job(t_core* core, t_job* job);
 void core_desconectar(t_core* core);
+void core_liberar(t_core* core);
 
 #endif

@@ -34,7 +34,7 @@ void enviar_respuesta_syscall(int fd);
 
 // Core -> Planificador
 void enviar_devolucion_interrupcion(int fd, uint32_t jid, t_contexto* ctx);
-t_paquete* crear_devolucion_syscall(uint32_t jid, t_contexto* ctx, t_syscall_id syscall);
+t_paquete* crear_devolucion_syscall(uint32_t jid, t_contexto* ctx, t_syscall_id syscall, uint32_t tam_parametros);
 t_devolucion leer_devolucion(t_paquete* paquete);
 
 void enviar_init_job(int fd, uint32_t jid, char* nombre_archivo);

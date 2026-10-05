@@ -4,6 +4,8 @@
 #include "buffer.h"
 #include <stdint.h>
 
+#define CONTEXTO_SIZE (14 * sizeof(uint32_t))
+
 typedef struct {
     uint32_t PC;
     uint32_t P0;

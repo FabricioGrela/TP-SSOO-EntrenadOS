@@ -71,3 +71,11 @@ void core_desconectar(t_core* core) {
     sem_destroy(&core->sem_job_asignado);
     free(core);
 }
+
+void core_liberar(t_core* core) {
+    pthread_mutex_lock(&mutex_cores);
+    core->job_actual = NULL;
+    pthread_mutex_unlock(&mutex_cores);
+
+    sem_post(&sem_cores_libres);
+}

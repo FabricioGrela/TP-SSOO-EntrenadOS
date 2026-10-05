@@ -1,10 +1,11 @@
+#include <string.h>
 #include <utils/mensajes.h>
 
 // ---------------- Planificador -> Core ----------------
 
 void enviar_dispatch(int fd, uint32_t jid, t_contexto* ctx) {
     t_paquete* paquete = paquete_create(DISPATCH);
-    paquete->buffer = buffer_create(0);
+    paquete->buffer = buffer_create(sizeof(uint32_t) + CONTEXTO_SIZE);
     buffer_add_uint32(paquete->buffer, jid);
     buffer_add_contexto(paquete->buffer, ctx);
     enviar_paquete(paquete, fd);
@@ -18,7 +19,7 @@ void leer_dispatch(t_paquete* paquete, uint32_t* jid, t_contexto* ctx) {
 
 void enviar_interrupcion(int fd, uint32_t jid) {
     t_paquete* paquete = paquete_create(INTERRUPCION);
-    paquete->buffer = buffer_create(0);
+    paquete->buffer = buffer_create(sizeof(uint32_t));
     buffer_add_uint32(paquete->buffer, jid);
     enviar_paquete(paquete, fd);
     paquete_destroy(paquete);
@@ -38,7 +39,7 @@ void enviar_respuesta_syscall(int fd) {
 
 void enviar_devolucion_interrupcion(int fd, uint32_t jid, t_contexto* ctx) {
     t_paquete* paquete = paquete_create(DEVOLUCION);
-    paquete->buffer = buffer_create(0);
+    paquete->buffer = buffer_create(sizeof(uint32_t) + CONTEXTO_SIZE + sizeof(uint32_t));
     buffer_add_uint32(paquete->buffer, jid);
     buffer_add_contexto(paquete->buffer, ctx);
     buffer_add_uint32(paquete->buffer, (uint32_t) MOTIVO_INTERRUPCION);
@@ -46,14 +47,16 @@ void enviar_devolucion_interrupcion(int fd, uint32_t jid, t_contexto* ctx) {
     paquete_destroy(paquete);
 }
 
-t_paquete* crear_devolucion_syscall(uint32_t jid, t_contexto* ctx, t_syscall_id syscall) {
+t_paquete* crear_devolucion_syscall(uint32_t jid, t_contexto* ctx, t_syscall_id syscall, uint32_t tam_parametros) {
     t_paquete* paquete = paquete_create(DEVOLUCION);
-    paquete->buffer = buffer_create(0);
+    paquete->buffer = buffer_create(sizeof(uint32_t) + CONTEXTO_SIZE
+                                    + sizeof(uint32_t) + sizeof(uint32_t)
+                                    + tam_parametros);
     buffer_add_uint32(paquete->buffer, jid);
     buffer_add_contexto(paquete->buffer, ctx);
     buffer_add_uint32(paquete->buffer, (uint32_t) MOTIVO_SYSCALL);
     buffer_add_uint32(paquete->buffer, (uint32_t) syscall);
-    return paquete;   // el que llama agrega los parámetros, envía y destruye
+    return paquete;   // el que llama agrega exactamente tam_parametros bytes, envía y destruye
 }
 
 t_devolucion leer_devolucion(t_paquete* paquete) {
@@ -64,12 +67,15 @@ t_devolucion leer_devolucion(t_paquete* paquete) {
     if (dev.motivo == MOTIVO_SYSCALL) {
         dev.syscall = (t_syscall_id) buffer_read_uint32(paquete->buffer);
     }
-    return dev;   // si hay parámetros, quedan en el buffer para quien atienda la syscall
+    return dev;
 }
 
 void enviar_init_job(int fd, uint32_t jid, char* nombre_archivo) {
+    uint32_t largo_nombre = strlen(nombre_archivo) + 1;
+
     t_paquete* paquete = paquete_create(INIT_JOB);
-    paquete->buffer = buffer_create(0);
+    paquete->buffer = buffer_create(sizeof(uint32_t)                    // jid
+                                    + sizeof(uint32_t) + largo_nombre); // string: largo + contenido
     buffer_add_uint32(paquete->buffer, jid);
     buffer_add_string(paquete->buffer, nombre_archivo);
     enviar_paquete(paquete, fd);

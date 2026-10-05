@@ -2,13 +2,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <pthread.h>
 #include <utils/conexion.h>
 #include <utils/paquete.h>
+#include <utils/mensajes.h>
 #include "include/cores.h"
+#include "include/colas.h"
 
-// Declaracion adelantada: le avisamos al compilador que esta funcion existe
-// (y con que firma) antes de usarla en router_de_clientes, que esta definida
-// mas abajo en el archivo.
 void manejar_core(t_args_cliente* args);
 
 void *router_de_clientes(void *arg) {
@@ -39,6 +39,21 @@ void *router_de_clientes(void *arg) {
     return NULL;
 }
 
+// Espera hasta que llegue una DEVOLUCION del Core.
+// Devuelve NULL si el Core se desconectó.
+static t_paquete* esperar_devolucion(int socket, t_log* logger) {
+    while (1) {
+        t_paquete* paquete = recibir_paquete(socket);
+        if (paquete == NULL) return NULL;
+
+        if (paquete->codigo_operacion == DEVOLUCION) return paquete;
+
+        // Paso 4: acá se atienden las syscalls no bloqueantes (INIT_JOB)
+        log_warning(logger, "Mensaje inesperado del Core - Opcode: %d", paquete->codigo_operacion);
+        paquete_destroy(paquete);
+    }
+}
+
 void manejar_core(t_args_cliente* args) {
     int socket = args->socket_cliente;
 
@@ -50,22 +65,40 @@ void manejar_core(t_args_cliente* args) {
     t_core* core = core_registrar(socket);
 
     while (1) {
-        t_paquete* p = recibir_paquete(socket);
+        // 1. Dormir hasta que el corto plazo le asigne un Job
+        sem_wait(&core->sem_job_asignado);
+        t_job* job = core->job_actual;
 
-        if (p == NULL) {
+        // 2. Mandarle el Job al Core
+        pthread_mutex_lock(&core->mutex_envio);
+        enviar_dispatch(socket, job->jid, &job->contexto);
+        pthread_mutex_unlock(&core->mutex_envio);
+
+        // 3. Esperar a que lo devuelva
+        t_paquete* paquete = esperar_devolucion(socket, args->logger);
+        if (paquete == NULL) {
             log_warning(args->logger, "Core desconectado (FD: %d)", socket);
             break;
         }
 
-        log_info(args->logger, "Paquete recibido del Core - Opcode: %d", p->codigo_operacion);
-        if (p->codigo_operacion == PAQUETE_PRUEBA) {
-            t_paquete* eco = paquete_create(PAQUETE_PRUEBA);
-            eco->buffer = buffer_create(0);
-            enviar_paquete(eco, socket);
-            paquete_destroy(eco);
-        }
+        t_devolucion dev = leer_devolucion(paquete);
+        paquete_destroy(paquete);
 
-        paquete_destroy(p);
+        // 4. Guardar la foto y liberar el Core
+        job->contexto = dev.contexto;
+        core_liberar(core);
+
+        // 5. Mover el Job según el motivo
+        switch (dev.motivo) {
+            case MOTIVO_INTERRUPCION:
+                job_cambiar_estado(job, READY);
+                break;
+            case MOTIVO_SYSCALL:
+                // Paso 4: EXIT
+                break;
+            default:
+                log_warning(args->logger, "Motivo de devolución desconocido: %d", dev.motivo);
+        }
     }
 
     core_desconectar(core);

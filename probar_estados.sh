@@ -50,6 +50,7 @@ FALLAS=0
 verificar "## (0) Se crea el Job - Estado: NEW"
 verificar "## (0) Pasa del estado NEW al estado READY"
 verificar "## (0) Pasa del estado READY al estado EXEC"
+verificar "## (0) Pasa del estado EXEC al estado READY"
 
 echo ""
 if [ $FALLAS -eq 0 ]; then

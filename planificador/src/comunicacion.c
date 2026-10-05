@@ -68,6 +68,6 @@ void manejar_core(t_args_cliente* args) {
         paquete_destroy(p);
     }
 
-    close(socket);
+    core_desconectar(core);
     free(args);
 }

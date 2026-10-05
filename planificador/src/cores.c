@@ -4,6 +4,8 @@
 #include <commons/collections/list.h>
 #include "include/cores.h"
 #include <stdbool.h>
+#include <unistd.h>
+#include "include/colas.h"
 
 static t_list* cores;
 static pthread_mutex_t mutex_cores = PTHREAD_MUTEX_INITIALIZER;
@@ -49,4 +51,23 @@ void core_asignar_job(t_core* core, t_job* job) {
     pthread_mutex_unlock(&mutex_cores);
 
     sem_post(&core->sem_job_asignado);
+}
+
+void core_desconectar(t_core* core) {
+    pthread_mutex_lock(&mutex_cores);
+    list_remove_element(cores, core);
+    t_job* job = core->job_actual;
+    pthread_mutex_unlock(&mutex_cores);
+
+    if (job != NULL) {
+        job_cambiar_estado(job, READY);
+        // TODO check 3: pedirle a la Placa el deslockeo de las páginas del Job
+    } else {
+        sem_trywait(&sem_cores_libres);   
+    }
+
+    close(core->fd);
+    pthread_mutex_destroy(&core->mutex_envio);
+    sem_destroy(&core->sem_job_asignado);
+    free(core);
 }

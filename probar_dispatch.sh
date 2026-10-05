@@ -54,6 +54,9 @@ echo "Core de prueba (el contexto viaja y vuelve):"
 verificar "$LOG_CORE" "Recibí Job 0 con PC = 0"
 verificar "$LOG_CORE" "Recibí Job 0 con PC = 1"
 verificar "$LOG_CORE" "Recibí Job 0 con PC = 2"
+verificar "$LOG_PLANIF" "## (0) - Solicitó syscall: EXIT"
+verificar "$LOG_PLANIF" "## (0) Pasa del estado EXEC al estado EXIT"
+verificar "$LOG_PLANIF" "## (0) finalizó su ejecución con motivo de EXIT"
 
 echo ""
 if [ $FALLAS -eq 0 ]; then

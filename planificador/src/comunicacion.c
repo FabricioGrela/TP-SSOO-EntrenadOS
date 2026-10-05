@@ -8,6 +8,8 @@
 #include <utils/mensajes.h>
 #include "include/cores.h"
 #include "include/colas.h"
+#include "include/largo_plazo.h"
+
 
 void manejar_core(t_args_cliente* args);
 
@@ -54,6 +56,7 @@ static t_paquete* esperar_devolucion(int socket, t_log* logger) {
     }
 }
 
+
 void manejar_core(t_args_cliente* args) {
     int socket = args->socket_cliente;
 
@@ -93,9 +96,19 @@ void manejar_core(t_args_cliente* args) {
             case MOTIVO_INTERRUPCION:
                 job_cambiar_estado(job, READY);
                 break;
+
             case MOTIVO_SYSCALL:
-                // Paso 4: EXIT
+                job->cant_syscalls++;
+                switch (dev.syscall) {
+                    case SYSCALL_EXIT:
+                        log_info(args->logger, "## (%u) - Solicitó syscall: EXIT", job->jid);
+                        largo_plazo_finalizar_job(job, "EXIT");
+                        break;
+                    default:
+                        log_warning(args->logger, "Syscall desconocida: %d", dev.syscall);
+                }
                 break;
+
             default:
                 log_warning(args->logger, "Motivo de devolución desconocido: %d", dev.motivo);
         }

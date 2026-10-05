@@ -46,18 +46,26 @@ int main(int argc, char* argv[]) {
             break;
         }
 
-        if (paquete->codigo_operacion == DISPATCH) {
+             if (paquete->codigo_operacion == DISPATCH) {
             uint32_t jid;
             t_contexto ctx;
             leer_dispatch(paquete, &jid, &ctx);
 
             log_info(logger, "Recibí Job %u con PC = %u", jid, ctx.PC);
 
-            usleep(500 * 1000);   // simula que tardó en ejecutar
+            usleep(500 * 1000);
             ctx.PC++;
 
-            enviar_devolucion_interrupcion(fd, jid, &ctx);
-        } else {
+            if (ctx.PC >= 5) {
+                // Después de 5 vueltas, el Job termina
+                t_paquete* fin = crear_devolucion_syscall(jid, &ctx, SYSCALL_EXIT, 0);
+                enviar_paquete(fin, fd);
+                paquete_destroy(fin);
+                log_info(logger, "Job %u terminó con EXIT", jid);
+            } else {
+                enviar_devolucion_interrupcion(fd, jid, &ctx);
+            }
+        }else {
             log_warning(logger, "Mensaje inesperado - Opcode: %d", paquete->codigo_operacion);
         }
 

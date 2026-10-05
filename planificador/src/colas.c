@@ -70,3 +70,9 @@ t_job* colas_esperar_ready(void) {
 
     return job;
 }
+
+void colas_eliminar(t_job* job) {
+    pthread_mutex_lock(&mutex_colas);
+    list_remove_element(colas[job->estado], job);
+    pthread_mutex_unlock(&mutex_colas);
+}

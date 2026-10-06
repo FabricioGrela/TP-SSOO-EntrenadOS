@@ -47,11 +47,9 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // ------------------------------------------------------------
-    // Estructuras de planificación
-    // ------------------------------------------------------------
     colas_init();
-    cores_init();
+    cores_init(config_get_string_value(config, "ALGORITMO_PLANIFICACION"),
+               config_get_int_value(config, "RR_QUANTUM"));
 
     pthread_t hilo_corto_plazo;
     pthread_create(&hilo_corto_plazo, NULL, planificador_corto_plazo, NULL);

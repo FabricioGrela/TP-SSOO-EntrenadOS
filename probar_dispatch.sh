@@ -1,5 +1,6 @@
 #!/bin/bash
-# Prueba del cambio de contexto con el Core de prueba (Check 2 - paso 3)
+# Prueba de RR con el Core de prueba (Check 2)
+# Requiere en planificador.config: ALGORITMO_PLANIFICACION=RR y RR_QUANTUM=300
 
 LOG_PLANIF="planificador/planificador.log"
 LOG_CORE="core_prueba.log"
@@ -42,21 +43,22 @@ sleep 1
 levantar planificador ./bin/planificador config/planificador.config job_prueba
 sleep 1
 levantar .            ./tests/core_prueba 127.0.0.1 8080
-sleep 3
+sleep 4
 
+FALLAS=0
 echo ""
 echo "Planificador:"
-FALLAS=0
 verificar "$LOG_PLANIF" "## (0) Pasa del estado READY al estado EXEC"
+verificar "$LOG_PLANIF" "## (0) - Desalojado por fin de quantum"
 verificar "$LOG_PLANIF" "## (0) Pasa del estado EXEC al estado READY"
-
-echo "Core de prueba (el contexto viaja y vuelve):"
-verificar "$LOG_CORE" "Recibí Job 0 con PC = 0"
-verificar "$LOG_CORE" "Recibí Job 0 con PC = 1"
-verificar "$LOG_CORE" "Recibí Job 0 con PC = 2"
 verificar "$LOG_PLANIF" "## (0) - Solicitó syscall: EXIT"
 verificar "$LOG_PLANIF" "## (0) Pasa del estado EXEC al estado EXIT"
 verificar "$LOG_PLANIF" "## (0) finalizó su ejecución con motivo de EXIT"
+
+echo "Core de prueba:"
+verificar "$LOG_CORE" "Recibí Job 0 con PC = 0"
+verificar "$LOG_CORE" "## Interrupción recibida"
+verificar "$LOG_CORE" "Job 0 terminó con EXIT"
 
 echo ""
 if [ $FALLAS -eq 0 ]; then
@@ -64,3 +66,7 @@ if [ $FALLAS -eq 0 ]; then
 else
     echo "$FALLAS verificación(es) fallaron."
 fi
+
+echo ""
+echo "Ráfagas (para verificar el quantum a ojo):"
+grep -E "Recibí Job|devuelto con PC|terminó con EXIT" "$LOG_CORE"

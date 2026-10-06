@@ -40,16 +40,41 @@ void *router_de_clientes(void *arg) {
     return NULL;
 }
 
+static void atender_init_job(t_core* core, t_job* job, t_paquete* paquete, t_log* logger) {
+    uint32_t jid;
+    char* nombre_archivo = leer_init_job(paquete, &jid);
 
-static t_paquete* esperar_devolucion(int socket, t_log* logger) {
+    if (jid != job->jid) {
+        log_warning(logger, "INIT_JOB con JID %u, pero el Core ejecuta el JID %u", jid, job->jid);
+    }
+
+    log_info(logger, "## (%u) - Solicitó syscall: INIT_JOB", job->jid);
+    job->cant_syscalls++;
+
+    t_job* nuevo = job_create(nombre_archivo);
+    free(nombre_archivo);   
+    colas_agregar_nuevo(nuevo);
+
+    pthread_mutex_lock(&core->mutex_envio);
+    enviar_respuesta_syscall(core->fd);
+    pthread_mutex_unlock(&core->mutex_envio);
+}
+
+static t_paquete* esperar_devolucion(t_core* core, t_job* job, t_log* logger) {   
     while (1) {
-        t_paquete* paquete = recibir_paquete(socket);
+        t_paquete* paquete = recibir_paquete(core->fd);
         if (paquete == NULL) return NULL;
 
-        if (paquete->codigo_operacion == DEVOLUCION) return paquete;
-
-       
-        log_warning(logger, "Mensaje inesperado del Core - Opcode: %d", paquete->codigo_operacion);
+        switch (paquete->codigo_operacion) {
+            case DEVOLUCION:
+                return paquete;
+            case INIT_JOB:                                                       
+                atender_init_job(core, job, paquete, logger);
+                break;
+            default:
+                log_warning(logger, "Mensaje inesperado del Core - Opcode: %d",
+                            paquete->codigo_operacion);
+        }
         paquete_destroy(paquete);
     }
 }
@@ -65,19 +90,16 @@ void manejar_core(t_args_cliente* args) {
     t_core* core = core_registrar(socket);
 
     while (1) {
-        
         sem_wait(&core->sem_job_asignado);
         t_job* job = core->job_actual;
-        uint32_t generacion = core->generacion;                      
+        uint32_t generacion = core->generacion;
 
-        
         pthread_mutex_lock(&core->mutex_envio);
         enviar_dispatch(socket, job->jid, &job->contexto);
         pthread_mutex_unlock(&core->mutex_envio);
-        core_lanzar_quantum(job->jid, generacion);                  
+        core_lanzar_quantum(job->jid, generacion);
 
-     
-        t_paquete* paquete = esperar_devolucion(socket, args->logger);
+        t_paquete* paquete = esperar_devolucion(core, job, args->logger);         
         if (paquete == NULL) {
             log_warning(args->logger, "Core desconectado (FD: %d)", socket);
             break;
@@ -86,14 +108,12 @@ void manejar_core(t_args_cliente* args) {
         t_devolucion dev = leer_devolucion(paquete);
         paquete_destroy(paquete);
 
-      
         job->contexto = dev.contexto;
         core_liberar(core);
 
- 
         switch (dev.motivo) {
             case MOTIVO_INTERRUPCION:
-                log_info(args->logger, "## (%u) - Desalojado por fin de quantum", job->jid);   
+                log_info(args->logger, "## (%u) - Desalojado por fin de quantum", job->jid);
                 job_cambiar_estado(job, READY);
                 break;
 

@@ -9,11 +9,13 @@
 #include <utils/mensajes.h>
 
 // Core de prueba: se hace pasar por un Core para probar el Planificador.
-// Ejecuta instrucciones simuladas, respeta interrupciones y termina con EXIT.
+// Ejecuta instrucciones simuladas, respeta interrupciones, el Job 0 crea un
+// Job hijo con INIT_JOB, y cada Job termina con EXIT.
 // Uso: ./tests/core_prueba [IP] [PUERTO]
 
 #define DURACION_INSTRUCCION_MS  100
 #define INSTRUCCIONES_HASTA_EXIT 20
+#define PC_DEL_INIT_JOB          2
 
 // true si hay algo para leer en el socket, sin bloquearse
 static bool hay_mensaje(int fd) {
@@ -45,6 +47,33 @@ static bool check_interrupt(int fd, uint32_t jid, t_log* logger) {
     return false;
 }
 
+// Espera RESPUESTA_SYSCALL. Si mientras tanto llega una interrupción para este
+// Job, la guarda y sigue esperando. Devuelve true si quedó una pendiente.
+static bool esperar_respuesta_syscall(int fd, uint32_t jid, t_log* logger) {
+    bool interrupcion_pendiente = false;
+
+    while (1) {
+        t_paquete* paquete = recibir_paquete(fd);
+        if (paquete == NULL) return interrupcion_pendiente;
+
+        if (paquete->codigo_operacion == RESPUESTA_SYSCALL) {
+            paquete_destroy(paquete);
+            return interrupcion_pendiente;
+        }
+
+        if (paquete->codigo_operacion == INTERRUPCION) {
+            if (leer_interrupcion(paquete) == jid) {
+                log_info(logger, "## Interrupción recibida");
+                log_info(logger, "Llegó mientras esperaba la syscall: queda pendiente");
+                interrupcion_pendiente = true;
+            }
+        } else {
+            log_warning(logger, "Mensaje inesperado - Opcode: %d", paquete->codigo_operacion);
+        }
+        paquete_destroy(paquete);
+    }
+}
+
 static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
     log_info(logger, "Recibí Job %u con PC = %u", jid, ctx->PC);
 
@@ -60,7 +89,16 @@ static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
             return;
         }
 
-        if (check_interrupt(fd, jid, logger)) {
+        bool interrumpido = false;
+
+        // El Job 0 crea un hijo una sola vez: el PC viaja en el contexto
+        if (jid == 0 && ctx->PC == PC_DEL_INIT_JOB) {
+            log_info(logger, "Job %u pide INIT_JOB job_hijo", jid);
+            enviar_init_job(fd, jid, "job_hijo");
+            interrumpido = esperar_respuesta_syscall(fd, jid, logger);
+        }
+
+        if (interrumpido || check_interrupt(fd, jid, logger)) {
             enviar_devolucion_interrupcion(fd, jid, ctx);
             log_info(logger, "Job %u devuelto con PC = %u", jid, ctx->PC);
             return;

@@ -93,7 +93,7 @@ static void atender_crear_job(t_log* log_local, int socket_cliente, t_paquete* p
 // Payload: JID (uint32) + PC (uint32). Responde la instrucción como string.
 static void atender_obtener_instruccion(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     if (paquete->buffer == NULL) {
-        log_error(log_local, "OBTENER_INSTRUCCION sin datos");
+        log_error(log_local, "FETCH_INSTRUCCION sin datos");
         responder_vacio(socket_cliente, RESPUESTA_ERROR);
         return;
     }
@@ -105,7 +105,7 @@ static void atender_obtener_instruccion(t_log* log_local, int socket_cliente, t_
 
     if (instruccion != NULL) {
         log_info(log_local, "## JID: %u - Obtener instrucción: %u - Instrucción: %s", jid, pc, instruccion);
-        responder_string(socket_cliente, OBTENER_INSTRUCCION, instruccion);
+        responder_string(socket_cliente, INSTRUCCION, instruccion);
         free(instruccion);
     } else {
         log_error(log_local, "JID: %u - No existe la instrucción %u", jid, pc);
@@ -159,7 +159,7 @@ void* atender_cliente(void* arg) {
                 atender_crear_job(logger_local, socket_cliente, paquete);
                 break;
             }
-            case OBTENER_INSTRUCCION: {
+            case FETCH_INSTRUCCION: {
                 atender_obtener_instruccion(logger_local, socket_cliente, paquete);
                 break;
             }

@@ -45,9 +45,9 @@ int main(int argc, char* argv[]) {
     paquete_destroy(resp);
     printf("Job %u creado\n", jid);
 
-    // 2) OBTENER_INSTRUCCION: pedimos PC = 0, 1, 2... hasta que la Placa diga que no hay más
+    // 2) FETCH_INSTRUCCION: pedimos PC = 0, 1, 2... hasta que la Placa diga que no hay más
     for (uint32_t pc = 0; ; pc++) {
-        t_paquete* pedido = paquete_create(OBTENER_INSTRUCCION);
+        t_paquete* pedido = paquete_create(FETCH_INSTRUCCION);
         pedido->buffer = buffer_create(sizeof(uint32_t) * 2);
         buffer_add_uint32(pedido->buffer, jid);
         buffer_add_uint32(pedido->buffer, pc);

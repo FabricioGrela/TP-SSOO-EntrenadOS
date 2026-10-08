@@ -14,6 +14,7 @@
 #include "include/corto_plazo.h"
 #include "include/job.h"
 #include "include/largo_plazo.h"
+#include "include/placa.h"
 
 
 t_log* logger;
@@ -81,6 +82,8 @@ int main(int argc, char* argv[]) {
         log_destroy(logger);
         return EXIT_FAILURE;
     }
+
+    placa_init(fd_placa);
 
     int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
     if (fd_storage == -1) {

@@ -9,13 +9,13 @@
 #include <utils/mensajes.h>
 
 // Core de prueba: se hace pasar por un Core para probar el Planificador.
-// Ejecuta instrucciones simuladas, respeta interrupciones, el Job 0 crea un
-// Job hijo con INIT_JOB, y cada Job termina con EXIT.
+// Ejecuta instrucciones simuladas, respeta interrupciones, y cada Job termina
+// con EXIT. El Job 0 pide dos INIT_JOB: "job_hijo" (que la Placa acepta) e
+// "inexistente" (que la Placa de prueba rechaza).
 // Uso: ./tests/core_prueba [IP] [PUERTO]
 
 #define DURACION_INSTRUCCION_MS  100
 #define INSTRUCCIONES_HASTA_EXIT 20
-#define PC_DEL_INIT_JOB          2
 
 // true si hay algo para leer en el socket, sin bloquearse
 static bool hay_mensaje(int fd) {
@@ -74,6 +74,15 @@ static bool esperar_respuesta_syscall(int fd, uint32_t jid, t_log* logger) {
     }
 }
 
+// Qué archivo pide crear el Job en este PC, o NULL si no pide ninguno.
+// Solo el Job 0 crea Jobs; como el PC viaja en el contexto, cada pedido pasa una sola vez.
+static char* init_job_para(uint32_t jid, uint32_t pc) {
+    if (jid != 0) return NULL;
+    if (pc == 2) return "job_hijo";
+    if (pc == 5) return "inexistente";
+    return NULL;
+}
+
 static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
     log_info(logger, "Recibí Job %u con PC = %u", jid, ctx->PC);
 
@@ -91,10 +100,10 @@ static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
 
         bool interrumpido = false;
 
-        // El Job 0 crea un hijo una sola vez: el PC viaja en el contexto
-        if (jid == 0 && ctx->PC == PC_DEL_INIT_JOB) {
-            log_info(logger, "Job %u pide INIT_JOB job_hijo", jid);
-            enviar_init_job(fd, jid, "job_hijo");
+        char* nombre_archivo = init_job_para(jid, ctx->PC);
+        if (nombre_archivo != NULL) {
+            log_info(logger, "Job %u pide INIT_JOB %s", jid, nombre_archivo);
+            enviar_init_job(fd, jid, nombre_archivo);
             interrumpido = esperar_respuesta_syscall(fd, jid, logger);
         }
 

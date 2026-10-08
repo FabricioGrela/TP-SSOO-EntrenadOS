@@ -15,9 +15,13 @@ typedef enum {
     HANDSHAKE_STORAGE,
     PAQUETE_PRUEBA,
     PAQUETE_DESCONEXION,
-    HANDSHAKE_OK
-    // Aca se van agregando el resto de las operaciones a medida que
-    // avanza el TP (FETCH_INSTRUCCION, INIT_JOB, ALLOC, etc.)
+    HANDSHAKE_OK,
+    EJECUTAR_JOB,
+    DEVOLVER_JOB,
+    INTERRUPCION,
+    CREAR_JOB,
+    FETCH_INSTRUCCION,
+    INSTRUCCION
 } op_code;
 
 // Un paquete es un código de operación + un buffer con los datos asociados.

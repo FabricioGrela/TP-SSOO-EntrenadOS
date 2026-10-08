@@ -79,13 +79,25 @@ int esperar_cliente(int socket_servidor, t_log* logger) {
 
 int handshake(int fd, char* nombre, op_code codigo, t_log* logger) {
     t_paquete* paquete = paquete_create(codigo);
-    paquete->buffer = buffer_create(0);
-
     int bytes_enviados = enviar_paquete(paquete, fd);
     paquete_destroy(paquete);
 
     if (bytes_enviados <= 0) {
         log_error(logger, "No se pudo enviar el handshake a %s", nombre);
+        return -1;
+    }
+
+    t_paquete* respuesta = recibir_paquete(fd);
+    if (respuesta == NULL) {
+        log_error(logger, "%s cerró la conexión durante el handshake", nombre);
+        return -1;
+    }
+
+    op_code codigo_respuesta = respuesta->codigo_operacion;
+    paquete_destroy(respuesta);
+
+    if (codigo_respuesta != HANDSHAKE_OK) {
+        log_error(logger, "%s rechazó el handshake (código %d)", nombre, codigo_respuesta);
         return -1;
     }
 

@@ -26,7 +26,7 @@ int main(int argc, char* argv[]) {
     }
 
     char* path_config = argv[1];
-    char* path_job    = argv[2];   // se usa recién en el Check 2 (JID 0)
+    char* path_job    = argv[2];
 
     // ------------------------------------------------------------
     // Config y logger
@@ -65,9 +65,8 @@ int main(int argc, char* argv[]) {
              ip_storage, puerto_storage, ip_placa, puerto_placa, path_job);
 
     // ------------------------------------------------------------
-    // Cliente de Storage y Placa
+    // Cliente de Placa y Storage
     // ------------------------------------------------------------
-
     int fd_placa = crear_conexion(ip_placa, puerto_placa, logger);
     if (fd_placa == -1) {
         log_error(logger, "No se pudo conectar a la Placa");
@@ -76,22 +75,33 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    handshake(fd_placa, "Placa", HANDSHAKE_PLANIFICADOR, logger);
-
-    int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
-    if (fd_storage == -1) {
-        log_error(logger, "No se pudo conectar al Storage");
+    if (handshake(fd_placa, "Placa", HANDSHAKE_PLANIFICADOR, logger) == -1) {
+        close(fd_placa);
         config_destroy(config);
         log_destroy(logger);
         return EXIT_FAILURE;
     }
 
-    handshake(fd_storage, "Storage", HANDSHAKE_PLANIFICADOR, logger);
+    int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
+    if (fd_storage == -1) {
+        log_error(logger, "No se pudo conectar al Storage");
+        close(fd_placa);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    if (handshake(fd_storage, "Storage", HANDSHAKE_PLANIFICADOR, logger) == -1) {
+        close(fd_storage);
+        close(fd_placa);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
 
     // ------------------------------------------------------------
     // Paquete de prueba (ida y vuelta) con el Storage
     // ------------------------------------------------------------
-
     t_paquete* paquete_prueba = paquete_create(PAQUETE_PRUEBA);
     char* mensaje = "Mensaje de prueba";
     uint32_t tam_buffer = sizeof(uint32_t) + strlen(mensaje) + 1;

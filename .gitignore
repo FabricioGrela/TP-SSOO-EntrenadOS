@@ -63,3 +63,4 @@ tests/test_cliente
 tests/mock_entorno
 tests/core_prueba
 tests/placa_prueba
+tests/test_check2

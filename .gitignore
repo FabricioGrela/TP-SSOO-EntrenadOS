@@ -60,3 +60,5 @@ Module.symvers
 Mkfile.old
 dkms.conf
 tests/test_cliente
+tests/core_prueba
+tests/placa_prueba

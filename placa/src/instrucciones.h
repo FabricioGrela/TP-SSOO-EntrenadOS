@@ -17,6 +17,9 @@ bool instrucciones_crear_job(uint32_t jid, char* nombre_archivo);
 // si el Job no existe o el pc está fuera de rango. Quien llama debe hacer free().
 char* instrucciones_obtener(uint32_t jid, uint32_t pc);
 
+// Libera las instrucciones del Job. Devuelve false si el Job no existía.
+bool instrucciones_finalizar_job(uint32_t jid);
+
 // Libera toda la memoria de instrucciones.
 void instrucciones_destroy(void);
 

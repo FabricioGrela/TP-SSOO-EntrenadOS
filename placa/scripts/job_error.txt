@@ -1,0 +1,5 @@
+INIT_JOB no_existe.txt
+SET AX 5
+SUB AX 1
+JNZ AX 2
+EXIT

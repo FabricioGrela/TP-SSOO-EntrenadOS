@@ -1,0 +1,5 @@
+INIT_JOB job_largo.txt
+SET AX 150
+SUB AX 1
+JNZ AX 2
+EXIT

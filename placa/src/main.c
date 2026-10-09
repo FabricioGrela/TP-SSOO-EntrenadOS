@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <unistd.h>
 #include <pthread.h>
 #include <commons/log.h>
 #include <commons/config.h>
@@ -16,6 +17,7 @@ typedef struct {
     char* puerto_escucha;
     char* log_level;
     char* path_instrucciones;
+    int retardo_memoria;   
 } t_config_placa;
 
 static t_log* logger;
@@ -35,6 +37,7 @@ t_config_placa* cargar_config(char* path) {
     nuevo->puerto_escucha = config_get_string_value(config, "PUERTO_ESCUCHA");
     nuevo->log_level = config_get_string_value(config, "LOG_LEVEL");
     nuevo->path_instrucciones = config_get_string_value(config, "PATH_INSTRUCCIONES");
+    nuevo->retardo_memoria = config_get_int_value(config, "RETARDO_MEMORIA");   
     return nuevo;
 }
 
@@ -48,6 +51,10 @@ char* nombre_modulo(op_code codigo) {
         case HANDSHAKE_STORAGE:      return "STORAGE";
         default:                     return "DESCONOCIDO";
     }
+}
+
+static void esperar_retardo(void) {
+    usleep(config_placa->retardo_memoria * 1000);
 }
 
 // Responde con un paquete sin datos (sirve como "OK" o como "ERROR").
@@ -70,6 +77,8 @@ static void responder_string(int socket_cliente, op_code codigo, char* texto) {
 
 // Payload: JID (uint32) + nombre del archivo de pseudocódigo (string)
 static void atender_crear_job(t_log* log_local, int socket_cliente, t_paquete* paquete) {
+    esperar_retardo();   
+
     if (paquete->buffer == NULL) {
         log_error(log_local, "CREAR_JOB sin datos");
         responder_vacio(socket_cliente, RESPUESTA_ERROR);
@@ -81,7 +90,7 @@ static void atender_crear_job(t_log* log_local, int socket_cliente, t_paquete* p
 
     if (instrucciones_crear_job(jid, archivo)) {
         log_info(log_local, "## JID: %u - Job Creado", jid);
-        responder_vacio(socket_cliente, RESPUESTA_OK);  
+        responder_vacio(socket_cliente, RESPUESTA_OK);
     } else {
         log_error(log_local, "No se pudo crear el Job %u (archivo: %s)", jid, archivo);
         responder_vacio(socket_cliente, RESPUESTA_ERROR);
@@ -92,6 +101,8 @@ static void atender_crear_job(t_log* log_local, int socket_cliente, t_paquete* p
 
 // Payload: JID (uint32) + PC (uint32). Responde la instrucción como string.
 static void atender_obtener_instruccion(t_log* log_local, int socket_cliente, t_paquete* paquete) {
+    esperar_retardo();   
+
     if (paquete->buffer == NULL) {
         log_error(log_local, "FETCH_INSTRUCCION sin datos");
         responder_vacio(socket_cliente, RESPUESTA_ERROR);
@@ -109,6 +120,26 @@ static void atender_obtener_instruccion(t_log* log_local, int socket_cliente, t_
         free(instruccion);
     } else {
         log_error(log_local, "JID: %u - No existe la instrucción %u", jid, pc);
+        responder_vacio(socket_cliente, RESPUESTA_ERROR);
+    }
+}
+
+static void atender_finalizar_job(t_log* log_local, int socket_cliente, t_paquete* paquete) {
+    esperar_retardo();
+
+    if (paquete->buffer == NULL) {
+        log_error(log_local, "FINALIZAR_JOB sin datos");
+        responder_vacio(socket_cliente, RESPUESTA_ERROR);
+        return;
+    }
+
+    uint32_t jid = buffer_read_uint32(paquete->buffer);
+
+    if (instrucciones_finalizar_job(jid)) {
+        log_info(log_local, "JID: %u - Job Finalizado", jid);
+        responder_vacio(socket_cliente, RESPUESTA_OK);
+    } else {
+        log_error(log_local, "No se pudo finalizar el Job %u: no existe", jid);
         responder_vacio(socket_cliente, RESPUESTA_ERROR);
     }
 }
@@ -145,7 +176,7 @@ void* atender_cliente(void* arg) {
         t_paquete* paquete = recibir_paquete(socket_cliente);
 
         if (paquete == NULL) {
-            log_info(logger_local, "## Se desconectó un cliente (%s)", nombre_modulo(codigo_handshake));
+            log_info(logger_local, "Se desconectó un cliente (%s)", nombre_modulo(codigo_handshake));
             close(socket_cliente);
             return NULL;
         }
@@ -154,7 +185,7 @@ void* atender_cliente(void* arg) {
             case PAQUETE_PRUEBA: {
                 if (paquete->buffer != NULL && paquete->buffer->size > 0) {
                     char* mensaje = buffer_read_string(paquete->buffer);
-                    log_info(logger_local, "## Paquete de prueba recibido: %s", mensaje);
+                    log_info(logger_local, "Paquete de prueba recibido: %s", mensaje);
                     free(mensaje);
                 }
                 responder_string(socket_cliente, PAQUETE_PRUEBA, "Recibido OK");
@@ -168,8 +199,13 @@ void* atender_cliente(void* arg) {
                 atender_obtener_instruccion(logger_local, socket_cliente, paquete);
                 break;
             }
+            case FINALIZAR_JOB: {   
+                atender_finalizar_job(logger_local, socket_cliente, paquete);
+                break;
+            }
             default: {
                 log_warning(logger_local, "Se recibió una operación no soportada todavía: %d", paquete->codigo_operacion);
+                // Siempre se responde, para que el que preguntó no quede bloqueado
                 responder_vacio(socket_cliente, RESPUESTA_ERROR);
                 break;
             }

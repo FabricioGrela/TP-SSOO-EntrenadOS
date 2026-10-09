@@ -2,18 +2,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 #include <ctype.h>
 #include <poll.h>
 #include <utils/buffer.h>
 #include <utils/paquete.h>
-#include <utils/mensajes.h>   
+#include <utils/mensajes.h>
 
 #define MAX_TOKENS 6
 
 typedef enum {
     RES_CONTINUAR,
-    RES_EXIT
+    RES_EXIT,
+    RES_ERROR      
 } t_resultado;
+
+
+static bool interrupcion_pendiente = false;
 
 // ----------------------------------------------------------------------
 // Registros
@@ -77,6 +82,32 @@ static char* fetch(t_core* core, uint32_t jid, uint32_t pc) {
 }
 
 // ----------------------------------------------------------------------
+// Syscalls no bloqueantes
+// ----------------------------------------------------------------------
+
+// una interrupción para este Job, no se puede atender todavía (falta la
+// respuesta): se guarda como pendiente. Devuelve -1 si se perdió la conexión.
+static int esperar_respuesta_syscall(t_core* core, uint32_t jid) {
+    while (1) {
+        t_paquete* p = recibir_paquete(core->fd_planificador);
+        if (p == NULL) return -1;
+
+        op_code codigo = p->codigo_operacion;
+
+        if (codigo == INTERRUPCION && p->buffer != NULL) {
+            uint32_t jid_interrumpido = buffer_read_uint32(p->buffer);
+            if (jid_interrumpido == jid) {
+                log_info(core->logger, "## Interrupción recibida");
+                interrupcion_pendiente = true;
+            }
+        }
+        paquete_destroy(p);
+
+        if (codigo == RESPUESTA_SYSCALL) return 0;
+    }
+}
+
+// ----------------------------------------------------------------------
 // Decode + Execute
 // ----------------------------------------------------------------------
 
@@ -128,6 +159,17 @@ static t_resultado ejecutar_instruccion(t_core* core, uint32_t jid, t_contexto* 
         return RES_CONTINUAR;
     }
 
+    // Planificador que cree el Job, se espera su respuesta y se sigue ejecutando.
+    if (!strcmp(op, "INIT_JOB")) {
+        if (n < 2) {
+            log_error(core->logger, "## JID: %u - Falta el archivo en INIT_JOB", jid);
+            return RES_CONTINUAR;
+        }
+        enviar_init_job(core->fd_planificador, jid, tokens[1]);
+        if (esperar_respuesta_syscall(core, jid) == -1) return RES_ERROR;
+        return RES_CONTINUAR;
+    }
+
     if (!strcmp(op, "EXIT")) {
         return RES_EXIT;
     }
@@ -141,7 +183,7 @@ static t_resultado ejecutar_instruccion(t_core* core, uint32_t jid, t_contexto* 
 // Devolucion del Job y Check Interrupt
 // ----------------------------------------------------------------------
 
-// ADAPTADO: arma la devolución con las funciones de mensajes.h, con el formato
+// Arma la devolución con las funciones de mensajes.h, con el formato
 // que espera el Planificador: JID, contexto, motivo (+ id de syscall).
 static int devolver_job(t_core* core, uint32_t jid, t_motivo motivo, t_contexto* ctx) {
     if (motivo == MOTIVO_INTERRUPCION) {
@@ -159,6 +201,12 @@ static int devolver_job(t_core* core, uint32_t jid, t_motivo motivo, t_contexto*
 // Devuelve 1 si hay una interrupcion para este Job, 0 si no hay, -1 si se
 // perdio la conexion con el Planificador. Nunca bloquea.
 static int check_interrupt(t_core* core, uint32_t jid) {
+    // AGREGADO: interrupción que llegó mientras se esperaba una syscall
+    if (interrupcion_pendiente) {
+        interrupcion_pendiente = false;
+        return 1;
+    }
+
     struct pollfd pfd = { .fd = core->fd_planificador, .events = POLLIN, .revents = 0 };
 
     while (poll(&pfd, 1, 0) > 0) {
@@ -187,6 +235,8 @@ static int check_interrupt(t_core* core, uint32_t jid) {
 // ----------------------------------------------------------------------
 
 int ejecutar_job(t_core* core, uint32_t jid, t_contexto* ctx) {
+    interrupcion_pendiente = false;   
+
     while (1) {
         // FETCH
         char* instruccion = fetch(core, jid, ctx->PC);
@@ -217,7 +267,12 @@ int ejecutar_job(t_core* core, uint32_t jid, t_contexto* ctx) {
         free(instruccion);
 
         if (res == RES_EXIT) {
-            return devolver_job(core, jid, MOTIVO_SYSCALL, ctx);   
+            return devolver_job(core, jid, MOTIVO_SYSCALL, ctx);
+        }
+
+        if (res == RES_ERROR) {   // AGREGADO
+            log_error(core->logger, "## JID: %u - Se perdió la conexión con el Planificador durante una syscall", jid);
+            return -1;
         }
 
         if (!pc_modificado) ctx->PC++;

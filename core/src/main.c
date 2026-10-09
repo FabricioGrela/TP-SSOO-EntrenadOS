@@ -58,12 +58,15 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
+    // handshake() ya espera el HANDSHAKE_OK. Antes se leía a mano acá;
+    // si se deja esa lectura, el Core queda esperando un segundo OK que nunca llega.
     if (handshake(fd_planificador, "Planificador", HANDSHAKE_CORE, logger) == -1) {
         close(fd_planificador);
         config_destroy(config);
         log_destroy(logger);
         return EXIT_FAILURE;
     }
+    log_info(logger, "## Conectado a Planificador exitosamente");  
 
     // ------------------------------------------------------------
     // Conexion + Handshake con la Placa
@@ -84,10 +87,9 @@ int main(int argc, char* argv[]) {
         log_destroy(logger);
         return EXIT_FAILURE;
     }
+    log_info(logger, "## Conectado a Placa exitosamente");   
 
-    // ------------------------------------------------------------
-    // Espera de Jobs
-    // ------------------------------------------------------------
+
     t_core core = {
         .fd_planificador = fd_planificador,
         .fd_placa = fd_placa,
@@ -116,7 +118,6 @@ int main(int argc, char* argv[]) {
                 break;
             }
             case INTERRUPCION:
-                // Llego tarde: el Job ya se habia devuelto. Se descarta.
                 log_debug(logger, "Interrupción descartada (no hay Job en ejecución)");
                 break;
             default:
@@ -127,9 +128,7 @@ int main(int argc, char* argv[]) {
         if (p != NULL) paquete_destroy(p);
     }
 
-    // ------------------------------------------------------------
-    // Limpieza
-    // ------------------------------------------------------------
+  
     config_destroy(config);
     close(fd_planificador);
     close(fd_placa);

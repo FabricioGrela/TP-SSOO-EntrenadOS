@@ -72,14 +72,14 @@ void* atender_cliente(void* arg) {
         t_paquete* paquete = recibir_paquete(socket_cliente);
 
         if (paquete == NULL) {
-            log_info(logger_local, "## Se desconectó un cliente (%s)", nombre_modulo(codigo_handshake));
+            log_info(logger_local, "Se desconectó un cliente (%s)", nombre_modulo(codigo_handshake));
             close(socket_cliente);
             return NULL;
         }
 
         switch (paquete->codigo_operacion) {
             case PAQUETE_PRUEBA: {
-                log_info(logger_local, "## Paquete de prueba recibido");
+                log_info(logger_local, "Paquete de prueba recibido");
 
                 t_paquete* respuesta = paquete_create(PAQUETE_PRUEBA);
                 respuesta->buffer = buffer_create(0);

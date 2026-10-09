@@ -8,7 +8,7 @@
 
 typedef struct {
     uint32_t jid;
-    t_list* lineas;   // cada elemento es un char* (una instrucción)
+    t_list* lineas;   
 } t_job_instrucciones;
 
 static t_list* jobs = NULL;
@@ -96,6 +96,20 @@ static void destruir_job(void* elemento) {
     t_job_instrucciones* job = elemento;
     list_destroy_and_destroy_elements(job->lineas, free);
     free(job);
+}
+
+bool instrucciones_finalizar_job(uint32_t jid) {
+    pthread_mutex_lock(&mutex_jobs);
+    t_job_instrucciones* job = buscar_job(jid);
+    if (job != NULL) {
+        list_remove_element(jobs, job);
+    }
+    pthread_mutex_unlock(&mutex_jobs);
+
+    if (job == NULL) return false;
+
+    destruir_job(job);
+    return true;
 }
 
 void instrucciones_destroy(void) {

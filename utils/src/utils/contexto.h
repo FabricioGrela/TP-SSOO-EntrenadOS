@@ -8,6 +8,7 @@
  * Contexto de ejecucion de un Job: copia de todos los registros del Core.
  * Lo guarda el Planificador por cada Job, se lo manda al Core al ponerlo a
  * ejecutar y el Core lo devuelve actualizado al liberarlo.
+ * Los motivos de devolucion estan en mensajes.h, junto al formato del mensaje.
  */
 typedef struct {
     uint32_t PC;
@@ -18,16 +19,6 @@ typedef struct {
 
 // 14 registros de 4 bytes
 #define CONTEXTO_SIZE (14 * sizeof(uint32_t))
-
-/**
- * Motivos por los que el Core devuelve un Job al Planificador
- * (campo "motivo" del paquete DEVOLVER_JOB / INTERRUPCION).
- * Se van a ir agregando (PAGE_FAULT, syscalls bloqueantes, etc.).
- */
-typedef enum {
-    MOTIVO_SYSCALL_EXIT = 0,
-    MOTIVO_INTERRUPCION
-} t_motivo_devolucion;
 
 // Deja todos los registros en 0 (contexto inicial de un Job nuevo).
 void contexto_inicializar(t_contexto* ctx);

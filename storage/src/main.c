@@ -58,7 +58,9 @@ void* atender_cliente(void* arg) {
 
     op_code codigo_handshake = handshake->codigo_operacion;
     paquete_destroy(handshake);
-
+     t_paquete* ok = paquete_create(HANDSHAKE_OK);
+        enviar_paquete(ok, socket_cliente);
+        paquete_destroy(ok);
     // Log obligatorio de conexión recibida
     log_info(logger_local, "## Módulo: %s", nombre_modulo(codigo_handshake));
 
@@ -92,6 +94,7 @@ void* atender_cliente(void* arg) {
         }
 
         paquete_destroy(paquete);
+   
     }
 }
 

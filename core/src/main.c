@@ -58,20 +58,12 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    handshake(fd_planificador, "Planificador", HANDSHAKE_CORE, logger);
-
-    // El Planificador responde HANDSHAKE_OK: hay que consumirlo ahora para que
-    // no quede en el socket y se confunda con un paquete de otra operacion.
-    t_paquete* ok = recibir_paquete(fd_planificador);
-    if (ok == NULL || ok->codigo_operacion != HANDSHAKE_OK) {
-        log_error(logger, "El Planificador no confirmo el handshake");
-        if (ok != NULL) paquete_destroy(ok);
+    if (handshake(fd_planificador, "Planificador", HANDSHAKE_CORE, logger) == -1) {
         close(fd_planificador);
         config_destroy(config);
         log_destroy(logger);
         return EXIT_FAILURE;
     }
-    paquete_destroy(ok);
 
     // ------------------------------------------------------------
     // Conexion + Handshake con la Placa
@@ -85,7 +77,13 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    handshake(fd_placa, "Placa", HANDSHAKE_CORE, logger);
+    if (handshake(fd_placa, "Placa", HANDSHAKE_CORE, logger) == -1) {
+        close(fd_placa);
+        close(fd_planificador);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
 
     // ------------------------------------------------------------
     // Espera de Jobs

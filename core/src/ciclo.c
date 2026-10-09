@@ -6,6 +6,7 @@
 #include <poll.h>
 #include <utils/buffer.h>
 #include <utils/paquete.h>
+#include <utils/mensajes.h>   
 
 #define MAX_TOKENS 6
 
@@ -140,12 +141,16 @@ static t_resultado ejecutar_instruccion(t_core* core, uint32_t jid, t_contexto* 
 // Devolucion del Job y Check Interrupt
 // ----------------------------------------------------------------------
 
-static int devolver_job(t_core* core, uint32_t jid, t_motivo_devolucion motivo, t_contexto* ctx) {
-    t_paquete* p = paquete_create(DEVOLVER_JOB);
-    p->buffer = buffer_create(2 * sizeof(uint32_t) + CONTEXTO_SIZE);
-    buffer_add_uint32(p->buffer, jid);
-    buffer_add_uint32(p->buffer, (uint32_t) motivo);
-    contexto_serializar(p->buffer, ctx);
+// ADAPTADO: arma la devolución con las funciones de mensajes.h, con el formato
+// que espera el Planificador: JID, contexto, motivo (+ id de syscall).
+static int devolver_job(t_core* core, uint32_t jid, t_motivo motivo, t_contexto* ctx) {
+    if (motivo == MOTIVO_INTERRUPCION) {
+        enviar_devolucion_interrupcion(core->fd_planificador, jid, ctx);
+        return 0;
+    }
+
+    // Por ahora la unica syscall que devuelve el Job es EXIT (sin parametros)
+    t_paquete* p = crear_devolucion_syscall(jid, ctx, SYSCALL_EXIT, 0);
     int enviados = enviar_paquete(p, core->fd_planificador);
     paquete_destroy(p);
     return enviados <= 0 ? -1 : 0;
@@ -212,7 +217,7 @@ int ejecutar_job(t_core* core, uint32_t jid, t_contexto* ctx) {
         free(instruccion);
 
         if (res == RES_EXIT) {
-            return devolver_job(core, jid, MOTIVO_SYSCALL_EXIT, ctx);
+            return devolver_job(core, jid, MOTIVO_SYSCALL, ctx);   
         }
 
         if (!pc_modificado) ctx->PC++;

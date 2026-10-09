@@ -7,5 +7,5 @@
 // servidor del Planificador (Cores, por ahora). Hace el handshake de
 // identificación y deriva la atención según qué tipo de módulo se conectó.
 void* router_de_clientes(void* arg);
-
+void manejar_core(t_args_cliente* args);
 #endif

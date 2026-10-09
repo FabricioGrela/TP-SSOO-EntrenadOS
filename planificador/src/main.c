@@ -9,6 +9,15 @@
 #include <utils/buffer.h>
 #include <utils/paquete.h>
 #include <utils/conexion.h>
+#include "include/colas.h"
+#include "include/cores.h"
+#include "include/corto_plazo.h"
+#include "include/job.h"
+#include "include/largo_plazo.h"
+#include "include/placa.h"
+
+
+t_log* logger;
 
 int main(int argc, char* argv[]) {
 
@@ -18,7 +27,7 @@ int main(int argc, char* argv[]) {
     }
 
     char* path_config = argv[1];
-    char* path_job    = argv[2];   // se usa recién en el Check 2 (JID 0)
+    char* path_job    = argv[2];
 
     // ------------------------------------------------------------
     // Config y logger
@@ -32,12 +41,20 @@ int main(int argc, char* argv[]) {
     t_log_level nivel = log_level_from_string(config_get_string_value(config, "LOG_LEVEL"));
     if ((int) nivel == -1) nivel = LOG_LEVEL_INFO;
 
-    t_log* logger = log_create("planificador.log", "PLANIFICADOR", true, nivel);
+    logger = log_create("planificador.log", "PLANIFICADOR", true, nivel);
     if (logger == NULL) {
         fprintf(stderr, "No se pudo crear el archivo de log\n");
         config_destroy(config);
         return EXIT_FAILURE;
     }
+
+    colas_init();
+    cores_init(config_get_string_value(config, "ALGORITMO_PLANIFICACION"),
+               config_get_int_value(config, "RR_QUANTUM"));
+
+    pthread_t hilo_corto_plazo;
+    pthread_create(&hilo_corto_plazo, NULL, planificador_corto_plazo, NULL);
+    pthread_detach(hilo_corto_plazo);
 
     char* ip_storage      = config_get_string_value(config, "IP_STORAGE");
     char* puerto_storage  = config_get_string_value(config, "PUERTO_STORAGE");
@@ -49,9 +66,8 @@ int main(int argc, char* argv[]) {
              ip_storage, puerto_storage, ip_placa, puerto_placa, path_job);
 
     // ------------------------------------------------------------
-    // Cliente de Storage y Placa
+    // Cliente de Placa y Storage
     // ------------------------------------------------------------
-
     int fd_placa = crear_conexion(ip_placa, puerto_placa, logger);
     if (fd_placa == -1) {
         log_error(logger, "No se pudo conectar a la Placa");
@@ -60,22 +76,35 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    handshake(fd_placa, "Placa", HANDSHAKE_PLANIFICADOR, logger);
-
-    int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
-    if (fd_storage == -1) {
-        log_error(logger, "No se pudo conectar al Storage");
+    if (handshake(fd_placa, "Placa", HANDSHAKE_PLANIFICADOR, logger) == -1) {
+        close(fd_placa);
         config_destroy(config);
         log_destroy(logger);
         return EXIT_FAILURE;
     }
 
-    handshake(fd_storage, "Storage", HANDSHAKE_PLANIFICADOR, logger);
+    placa_init(fd_placa);
+
+    int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
+    if (fd_storage == -1) {
+        log_error(logger, "No se pudo conectar al Storage");
+        close(fd_placa);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    if (handshake(fd_storage, "Storage", HANDSHAKE_PLANIFICADOR, logger) == -1) {
+        close(fd_storage);
+        close(fd_placa);
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
 
     // ------------------------------------------------------------
     // Paquete de prueba (ida y vuelta) con el Storage
     // ------------------------------------------------------------
-
     t_paquete* paquete_prueba = paquete_create(PAQUETE_PRUEBA);
     char* mensaje = "Mensaje de prueba";
     uint32_t tam_buffer = sizeof(uint32_t) + strlen(mensaje) + 1;
@@ -94,6 +123,18 @@ int main(int argc, char* argv[]) {
         log_info(logger, "Respuesta recibida del Storage - Codigo: %d", respuesta->codigo_operacion);
         paquete_destroy(respuesta);
     }
+
+    // ------------------------------------------------------------
+    // Largo plazo y Job inicial
+    // ------------------------------------------------------------
+    largo_plazo_init(config_get_int_value(config, "GRADO_MULTIPROGRAMACION"));
+
+    pthread_t hilo_largo_plazo;
+    pthread_create(&hilo_largo_plazo, NULL, planificador_largo_plazo, NULL);
+    pthread_detach(hilo_largo_plazo);
+
+    t_job* job_inicial = job_create(path_job);
+    colas_agregar_nuevo(job_inicial);
 
     // ------------------------------------------------------------
     // Servidor multihilo para los Cores

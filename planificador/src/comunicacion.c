@@ -10,6 +10,7 @@
 #include "include/colas.h"
 #include "include/largo_plazo.h"
 #include "include/page_fault.h"
+#include "include/placa.h"
 
 void manejar_core(t_args_cliente* args);
 
@@ -41,13 +42,16 @@ void *router_de_clientes(void *arg) {
     return NULL;
 }
 
+static void advertir_jid_distinto(uint32_t jid, t_job* job, char* syscall, t_log* logger) {
+    if (jid != job->jid) {
+        log_warning(logger, "%s con JID %u, pero el Core ejecuta el JID %u", syscall, jid, job->jid);
+    }
+}
+
 static void atender_init_job(t_core* core, t_job* job, t_paquete* paquete, t_log* logger) {
     uint32_t jid;
     char* nombre_archivo = leer_init_job(paquete, &jid);
-
-    if (jid != job->jid) {
-        log_warning(logger, "INIT_JOB con JID %u, pero el Core ejecuta el JID %u", jid, job->jid);
-    }
+    advertir_jid_distinto(jid, job, "INIT_JOB", logger);
 
     log_info(logger, "## (%u) - Solicitó syscall: INIT_JOB", job->jid);
     job->cant_syscalls++;
@@ -55,6 +59,47 @@ static void atender_init_job(t_core* core, t_job* job, t_paquete* paquete, t_log
     t_job* nuevo = job_create(nombre_archivo);
     free(nombre_archivo);
     colas_agregar_nuevo(nuevo);
+
+    pthread_mutex_lock(&core->mutex_envio);
+    enviar_respuesta_syscall(core->fd);
+    pthread_mutex_unlock(&core->mutex_envio);
+}
+
+static void atender_alloc(t_core* core, t_job* job, t_paquete* paquete, t_log* logger) {
+    uint32_t jid, tamanio;
+    leer_alloc(paquete, &jid, &tamanio);
+    advertir_jid_distinto(jid, job, "ALLOC", logger);
+
+    log_info(logger, "## (%u) - Solicitó syscall: ALLOC", job->jid);
+    job->cant_syscalls++;
+
+    uint32_t direccion_logica;
+    bool ok = placa_alloc(job->jid, tamanio, &direccion_logica);
+    if (ok) {
+        job_registrar_alloc(job, direccion_logica, tamanio);
+    }
+
+    pthread_mutex_lock(&core->mutex_envio);
+    if (ok) {
+        enviar_respuesta_alloc(core->fd, direccion_logica);
+    } else {
+        enviar_respuesta(core->fd, false);
+    }
+    pthread_mutex_unlock(&core->mutex_envio);
+}
+
+static void atender_free(t_core* core, t_job* job, t_paquete* paquete, t_log* logger) {
+    uint32_t jid, direccion_logica;
+    leer_free(paquete, &jid, &direccion_logica);
+    advertir_jid_distinto(jid, job, "FREE", logger);
+
+    log_info(logger, "## (%u) - Solicitó syscall: FREE", job->jid);
+    job->cant_syscalls++;
+
+    if (placa_free(job->jid, direccion_logica) && !job_registrar_free(job, direccion_logica)) {
+        log_warning(logger, "FREE de la dirección %u, que el Job %u no tenía asignada",
+                    direccion_logica, job->jid);
+    }
 
     pthread_mutex_lock(&core->mutex_envio);
     enviar_respuesta_syscall(core->fd);
@@ -71,6 +116,12 @@ static t_paquete* esperar_devolucion(t_core* core, t_job* job, t_log* logger) {
                 return paquete;
             case INIT_JOB:
                 atender_init_job(core, job, paquete, logger);
+                break;
+            case ALLOC:
+                atender_alloc(core, job, paquete, logger);
+                break;
+            case FREE:
+                atender_free(core, job, paquete, logger);
                 break;
             default:
                 log_warning(logger, "Mensaje inesperado del Core - Opcode: %d",
@@ -120,6 +171,10 @@ void manejar_core(t_args_cliente* args) {
 
             case MOTIVO_PAGE_FAULT:
                 page_fault_registrar(job, dev.nro_pagina);
+                break;
+
+            case MOTIVO_ERROR:
+                largo_plazo_finalizar_job(job, "OUT_OF_MEMORY");
                 break;
 
             case MOTIVO_SYSCALL:

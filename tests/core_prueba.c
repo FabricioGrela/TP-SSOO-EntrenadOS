@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <stdbool.h>
 #include <unistd.h>
 #include <sys/socket.h>
@@ -15,6 +16,7 @@
 #define MAX_JOBS                 64
 
 static bool ya_hizo_page_fault[MAX_JOBS];
+static bool escenario_memoria = false;
 
 static bool hay_mensaje(int fd) {
     char byte;
@@ -44,26 +46,19 @@ static bool check_interrupt(int fd, uint32_t jid, t_log* logger) {
     return false;
 }
 
-static bool esperar_respuesta_syscall(int fd, uint32_t jid, t_log* logger) {
-    bool interrupcion_pendiente = false;
-
+static t_paquete* esperar_respuesta(int fd, uint32_t jid, t_log* logger, bool* interrupcion_pendiente) {
     while (1) {
         t_paquete* paquete = recibir_paquete(fd);
-        if (paquete == NULL) return interrupcion_pendiente;
+        if (paquete == NULL) return NULL;
 
-        if (paquete->codigo_operacion == RESPUESTA_SYSCALL) {
-            paquete_destroy(paquete);
-            return interrupcion_pendiente;
+        if (paquete->codigo_operacion != INTERRUPCION) {
+            return paquete;
         }
 
-        if (paquete->codigo_operacion == INTERRUPCION) {
-            if (leer_interrupcion(paquete) == jid) {
-                log_info(logger, "## Interrupción recibida");
-                log_info(logger, "Llegó mientras esperaba la syscall: queda pendiente");
-                interrupcion_pendiente = true;
-            }
-        } else {
-            log_warning(logger, "Mensaje inesperado - Opcode: %d", paquete->codigo_operacion);
+        if (leer_interrupcion(paquete) == jid) {
+            log_info(logger, "## Interrupción recibida");
+            log_info(logger, "Llegó mientras esperaba la syscall: queda pendiente");
+            *interrupcion_pendiente = true;
         }
         paquete_destroy(paquete);
     }
@@ -78,6 +73,43 @@ static char* init_job_para(uint32_t jid, uint32_t pc) {
 
 static bool debe_hacer_page_fault(uint32_t jid, uint32_t pc) {
     return jid < MAX_JOBS && pc == PC_DEL_PAGE_FAULT && !ya_hizo_page_fault[jid];
+}
+
+static bool pedir_alloc(int fd, uint32_t jid, uint32_t tamanio, uint32_t* destino,
+                        t_log* logger, bool* interrupcion_pendiente) {
+    log_info(logger, "Job %u pide ALLOC de %u bytes", jid, tamanio);
+    enviar_alloc(fd, jid, tamanio);
+
+    t_paquete* respuesta = esperar_respuesta(fd, jid, logger, interrupcion_pendiente);
+    if (respuesta == NULL) return false;
+
+    bool ok = respuesta->codigo_operacion == RESPUESTA_ALLOC;
+    if (ok) {
+        *destino = leer_respuesta_alloc(respuesta);
+        log_info(logger, "Job %u recibió la dirección %u", jid, *destino);
+    } else {
+        log_info(logger, "Job %u: ALLOC rechazado", jid);
+    }
+    paquete_destroy(respuesta);
+    return ok;
+}
+
+static void pedir_free(int fd, uint32_t jid, uint32_t direccion, t_log* logger, bool* interrupcion_pendiente) {
+    log_info(logger, "Job %u pide FREE de la dirección %u", jid, direccion);
+    enviar_free(fd, jid, direccion);
+
+    t_paquete* respuesta = esperar_respuesta(fd, jid, logger, interrupcion_pendiente);
+    if (respuesta != NULL) paquete_destroy(respuesta);
+}
+
+static bool ejecutar_memoria(int fd, uint32_t jid, t_contexto* ctx, t_log* logger, bool* interrupcion_pendiente) {
+    if (!escenario_memoria) return true;
+
+    if (jid == 0 && ctx->PC == 7)  return pedir_alloc(fd, jid, 1000, &ctx->AX, logger, interrupcion_pendiente);
+    if (jid == 0 && ctx->PC == 9)  return pedir_alloc(fd, jid, 500,  &ctx->BX, logger, interrupcion_pendiente);
+    if (jid == 0 && ctx->PC == 11) pedir_free(fd, jid, ctx->AX, logger, interrupcion_pendiente);
+    if (jid == 1 && ctx->PC == 6)  return pedir_alloc(fd, jid, 999999, &ctx->AX, logger, interrupcion_pendiente);
+    return true;
 }
 
 static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
@@ -109,7 +141,14 @@ static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
         if (nombre_archivo != NULL) {
             log_info(logger, "Job %u pide INIT_JOB %s", jid, nombre_archivo);
             enviar_init_job(fd, jid, nombre_archivo);
-            interrumpido = esperar_respuesta_syscall(fd, jid, logger);
+            t_paquete* respuesta = esperar_respuesta(fd, jid, logger, &interrumpido);
+            if (respuesta != NULL) paquete_destroy(respuesta);
+        }
+
+        if (!ejecutar_memoria(fd, jid, ctx, logger, &interrumpido)) {
+            enviar_devolucion_error(fd, jid, ctx);
+            log_info(logger, "Job %u devuelto por error de memoria", jid);
+            return;
         }
 
         if (interrumpido || check_interrupt(fd, jid, logger)) {
@@ -123,6 +162,7 @@ static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
 int main(int argc, char* argv[]) {
     char* ip     = argc > 1 ? argv[1] : "127.0.0.1";
     char* puerto = argc > 2 ? argv[2] : "8080";
+    escenario_memoria = argc > 3 && strcmp(argv[3], "memoria") == 0;
 
     t_log* logger = log_create("core_prueba.log", "CORE_PRUEBA", true, LOG_LEVEL_INFO);
 

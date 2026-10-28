@@ -7,11 +7,13 @@
 #include <utils/paquete.h>
 #include <utils/mensajes.h>
 
-#define ARCHIVO_RECHAZADO     "inexistente"
+#define ARCHIVO_RECHAZADO      "inexistente"
 #define DEMORA_CARGA_PAGINA_MS 200
+#define ALLOC_MAXIMO           100000
 
 int main(int argc, char* argv[]) {
     char* puerto = argc > 1 ? argv[1] : "8081";
+    uint32_t proxima_direccion = 0;
 
     t_log* logger = log_create("placa_prueba.log", "PLACA_PRUEBA", true, LOG_LEVEL_INFO);
 
@@ -79,6 +81,29 @@ int main(int argc, char* argv[]) {
                 leer_cargar_pagina(paquete, &jid, &nro_pagina);
                 usleep(DEMORA_CARGA_PAGINA_MS * 1000);
                 log_info(logger, "JID: %u - Página %u cargada", jid, nro_pagina);
+                enviar_respuesta(fd, true);
+                break;
+            }
+
+            case ALLOC: {
+                uint32_t jid, tamanio;
+                leer_alloc(paquete, &jid, &tamanio);
+
+                if (tamanio > ALLOC_MAXIMO) {
+                    log_info(logger, "JID: %u - ALLOC rechazado (%u bytes)", jid, tamanio);
+                    enviar_respuesta(fd, false);
+                } else {
+                    log_info(logger, "JID: %u - ALLOC de %u bytes en la dirección %u", jid, tamanio, proxima_direccion);
+                    enviar_respuesta_alloc(fd, proxima_direccion);
+                    proxima_direccion += tamanio;
+                }
+                break;
+            }
+
+            case FREE: {
+                uint32_t jid, direccion_logica;
+                leer_free(paquete, &jid, &direccion_logica);
+                log_info(logger, "JID: %u - FREE de la dirección %u", jid, direccion_logica);
                 enviar_respuesta(fd, true);
                 break;
             }

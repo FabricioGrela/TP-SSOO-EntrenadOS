@@ -8,22 +8,19 @@
 #include <utils/paquete.h>
 #include <utils/mensajes.h>
 
-// Core de prueba: se hace pasar por un Core para probar el Planificador.
-// Ejecuta instrucciones simuladas, respeta interrupciones, y cada Job termina
-// con EXIT. El Job 0 pide dos INIT_JOB: "job_hijo" (que la Placa acepta) e
-// "inexistente" (que la Placa de prueba rechaza).
-// Uso: ./tests/core_prueba [IP] [PUERTO]
-
 #define DURACION_INSTRUCCION_MS  100
 #define INSTRUCCIONES_HASTA_EXIT 20
+#define PC_DEL_PAGE_FAULT        3
+#define PAGINA_DEL_PAGE_FAULT    7
+#define MAX_JOBS                 64
 
-// true si hay algo para leer en el socket, sin bloquearse
+static bool ya_hizo_page_fault[MAX_JOBS];
+
 static bool hay_mensaje(int fd) {
     char byte;
     return recv(fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT) > 0;
 }
 
-// Check Interrupt: true si llegó una interrupción para el Job que se ejecuta
 static bool check_interrupt(int fd, uint32_t jid, t_log* logger) {
     while (hay_mensaje(fd)) {
         t_paquete* paquete = recibir_paquete(fd);
@@ -47,8 +44,6 @@ static bool check_interrupt(int fd, uint32_t jid, t_log* logger) {
     return false;
 }
 
-// Espera RESPUESTA_SYSCALL. Si mientras tanto llega una interrupción para este
-// Job, la guarda y sigue esperando. Devuelve true si quedó una pendiente.
 static bool esperar_respuesta_syscall(int fd, uint32_t jid, t_log* logger) {
     bool interrupcion_pendiente = false;
 
@@ -74,8 +69,6 @@ static bool esperar_respuesta_syscall(int fd, uint32_t jid, t_log* logger) {
     }
 }
 
-// Qué archivo pide crear el Job en este PC, o NULL si no pide ninguno.
-// Solo el Job 0 crea Jobs; como el PC viaja en el contexto, cada pedido pasa una sola vez.
 static char* init_job_para(uint32_t jid, uint32_t pc) {
     if (jid != 0) return NULL;
     if (pc == 2) return "job_hijo";
@@ -83,11 +76,23 @@ static char* init_job_para(uint32_t jid, uint32_t pc) {
     return NULL;
 }
 
+static bool debe_hacer_page_fault(uint32_t jid, uint32_t pc) {
+    return jid < MAX_JOBS && pc == PC_DEL_PAGE_FAULT && !ya_hizo_page_fault[jid];
+}
+
 static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
     log_info(logger, "Recibí Job %u con PC = %u", jid, ctx->PC);
 
     while (1) {
-        usleep(DURACION_INSTRUCCION_MS * 1000);   // "ejecuta" una instrucción
+        if (debe_hacer_page_fault(jid, ctx->PC)) {
+            ya_hizo_page_fault[jid] = true;
+            enviar_devolucion_page_fault(fd, jid, ctx, PAGINA_DEL_PAGE_FAULT);
+            log_info(logger, "Job %u devuelto por Page Fault (página %u) con PC = %u",
+                     jid, PAGINA_DEL_PAGE_FAULT, ctx->PC);
+            return;
+        }
+
+        usleep(DURACION_INSTRUCCION_MS * 1000);
         ctx->PC++;
 
         if (ctx->PC >= INSTRUCCIONES_HASTA_EXIT) {
@@ -127,7 +132,6 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // Handshake
     t_paquete* handshake = paquete_create(HANDSHAKE_CORE);
     enviar_paquete(handshake, fd);
     paquete_destroy(handshake);
@@ -157,7 +161,6 @@ int main(int argc, char* argv[]) {
             paquete_destroy(paquete);
             ejecutar_job(fd, jid, &ctx, logger);
         } else if (paquete->codigo_operacion == INTERRUPCION) {
-            // Llegó una interrupción sin estar ejecutando: se descarta
             log_info(logger, "Interrupción descartada (no hay Job ejecutando)");
             paquete_destroy(paquete);
         } else {

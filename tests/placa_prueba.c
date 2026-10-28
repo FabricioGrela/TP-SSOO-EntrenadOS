@@ -7,13 +7,8 @@
 #include <utils/paquete.h>
 #include <utils/mensajes.h>
 
-// Placa de prueba: se hace pasar por la Placa para probar el Planificador.
-// Atiende solo al Planificador: crea y finaliza Jobs, y rechaza el archivo
-// "inexistente" para poder probar el camino de error.
-// No lee archivos ni atiende Cores.
-// Uso: ./tests/placa_prueba [PUERTO]
-
-#define ARCHIVO_RECHAZADO "inexistente"
+#define ARCHIVO_RECHAZADO     "inexistente"
+#define DEMORA_CARGA_PAGINA_MS 200
 
 int main(int argc, char* argv[]) {
     char* puerto = argc > 1 ? argv[1] : "8081";
@@ -33,7 +28,6 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // Handshake: recibir la presentación y confirmar
     t_paquete* handshake = recibir_paquete(fd);
     if (handshake == NULL) {
         log_error(logger, "El cliente se desconectó antes del handshake");
@@ -49,7 +43,6 @@ int main(int argc, char* argv[]) {
     paquete_destroy(ok);
     log_info(logger, "Handshake OK con el Planificador");
 
-    // Loop de atención: todo pedido recibe respuesta, salga bien o mal
     while (1) {
         t_paquete* paquete = recibir_paquete(fd);
         if (paquete == NULL) {
@@ -77,6 +70,15 @@ int main(int argc, char* argv[]) {
             case FINALIZAR_JOB: {
                 uint32_t jid = leer_finalizar_job(paquete);
                 log_info(logger, "JID: %u - Job Finalizado", jid);
+                enviar_respuesta(fd, true);
+                break;
+            }
+
+            case CARGAR_PAGINA: {
+                uint32_t jid, nro_pagina;
+                leer_cargar_pagina(paquete, &jid, &nro_pagina);
+                usleep(DEMORA_CARGA_PAGINA_MS * 1000);
+                log_info(logger, "JID: %u - Página %u cargada", jid, nro_pagina);
                 enviar_respuesta(fd, true);
                 break;
             }

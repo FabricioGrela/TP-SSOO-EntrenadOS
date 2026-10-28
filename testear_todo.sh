@@ -25,7 +25,7 @@ levantar() {
 levantar "Storage"      storage      "./bin/storage storage.config"
 levantar "Placa"        placa        "./bin/placa placa.config"
 sleep 2
-levantar "Planificador" planificador "./bin/planificador config/planificador.config 1024"
+levantar "Planificador" planificador "./bin/planificador config/planificador.config job_padre.txt"
 sleep 2
 levantar "Core"         core         "./bin/core core.config 1"
 

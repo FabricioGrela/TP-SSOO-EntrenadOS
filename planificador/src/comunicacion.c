@@ -9,6 +9,7 @@
 #include "include/cores.h"
 #include "include/colas.h"
 #include "include/largo_plazo.h"
+#include "include/page_fault.h"
 
 void manejar_core(t_args_cliente* args);
 
@@ -52,7 +53,7 @@ static void atender_init_job(t_core* core, t_job* job, t_paquete* paquete, t_log
     job->cant_syscalls++;
 
     t_job* nuevo = job_create(nombre_archivo);
-    free(nombre_archivo);   
+    free(nombre_archivo);
     colas_agregar_nuevo(nuevo);
 
     pthread_mutex_lock(&core->mutex_envio);
@@ -60,7 +61,7 @@ static void atender_init_job(t_core* core, t_job* job, t_paquete* paquete, t_log
     pthread_mutex_unlock(&core->mutex_envio);
 }
 
-static t_paquete* esperar_devolucion(t_core* core, t_job* job, t_log* logger) {   
+static t_paquete* esperar_devolucion(t_core* core, t_job* job, t_log* logger) {
     while (1) {
         t_paquete* paquete = recibir_paquete(core->fd);
         if (paquete == NULL) return NULL;
@@ -68,7 +69,7 @@ static t_paquete* esperar_devolucion(t_core* core, t_job* job, t_log* logger) {
         switch (paquete->codigo_operacion) {
             case DEVOLVER_JOB:
                 return paquete;
-            case INIT_JOB:                                                       
+            case INIT_JOB:
                 atender_init_job(core, job, paquete, logger);
                 break;
             default:
@@ -99,7 +100,7 @@ void manejar_core(t_args_cliente* args) {
         pthread_mutex_unlock(&core->mutex_envio);
         core_lanzar_quantum(job->jid, generacion);
 
-        t_paquete* paquete = esperar_devolucion(core, job, args->logger);         
+        t_paquete* paquete = esperar_devolucion(core, job, args->logger);
         if (paquete == NULL) {
             log_warning(args->logger, "Core desconectado (FD: %d)", socket);
             break;
@@ -115,6 +116,10 @@ void manejar_core(t_args_cliente* args) {
             case MOTIVO_INTERRUPCION:
                 log_info(args->logger, "## (%u) - Desalojado por fin de quantum", job->jid);
                 job_cambiar_estado(job, READY);
+                break;
+
+            case MOTIVO_PAGE_FAULT:
+                page_fault_registrar(job, dev.nro_pagina);
                 break;
 
             case MOTIVO_SYSCALL:

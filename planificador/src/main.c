@@ -15,7 +15,7 @@
 #include "include/job.h"
 #include "include/largo_plazo.h"
 #include "include/placa.h"
-
+#include "include/page_fault.h"
 
 t_log* logger;
 
@@ -29,9 +29,6 @@ int main(int argc, char* argv[]) {
     char* path_config = argv[1];
     char* path_job    = argv[2];
 
-    // ------------------------------------------------------------
-    // Config y logger
-    // ------------------------------------------------------------
     t_config* config = config_create(path_config);
     if (config == NULL) {
         fprintf(stderr, "No se pudo abrir el archivo de configuracion: %s\n", path_config);
@@ -65,9 +62,6 @@ int main(int argc, char* argv[]) {
     log_info(logger, "Config leído correctamente. Storage: %s:%s - Placa: %s:%s - Job inicial: %s",
              ip_storage, puerto_storage, ip_placa, puerto_placa, path_job);
 
-    // ------------------------------------------------------------
-    // Cliente de Placa y Storage
-    // ------------------------------------------------------------
     int fd_placa = crear_conexion(ip_placa, puerto_placa, logger);
     if (fd_placa == -1) {
         log_error(logger, "No se pudo conectar a la Placa");
@@ -84,6 +78,7 @@ int main(int argc, char* argv[]) {
     }
 
     placa_init(fd_placa);
+    page_fault_init();
 
     int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
     if (fd_storage == -1) {
@@ -102,9 +97,6 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // ------------------------------------------------------------
-    // Paquete de prueba (ida y vuelta) con el Storage
-    // ------------------------------------------------------------
     t_paquete* paquete_prueba = paquete_create(PAQUETE_PRUEBA);
     char* mensaje = "Mensaje de prueba";
     uint32_t tam_buffer = sizeof(uint32_t) + strlen(mensaje) + 1;
@@ -124,9 +116,6 @@ int main(int argc, char* argv[]) {
         paquete_destroy(respuesta);
     }
 
-    // ------------------------------------------------------------
-    // Largo plazo y Job inicial
-    // ------------------------------------------------------------
     largo_plazo_init(config_get_int_value(config, "GRADO_MULTIPROGRAMACION"));
 
     pthread_t hilo_largo_plazo;
@@ -136,9 +125,6 @@ int main(int argc, char* argv[]) {
     t_job* job_inicial = job_create(path_job);
     colas_agregar_nuevo(job_inicial);
 
-    // ------------------------------------------------------------
-    // Servidor multihilo para los Cores
-    // ------------------------------------------------------------
     int socket_servidor = iniciar_servidor(NULL, puerto_escucha, logger);
     if (socket_servidor == -1) {
         log_error(logger, "Fallo al iniciar el servidor. Cerrando módulo.");
@@ -167,8 +153,6 @@ int main(int argc, char* argv[]) {
         pthread_detach(hilo_cliente);
     }
 
-    // Inalcanzable mientras el servidor esté activo. Queda para cuando
-    // implementemos el apagado ordenado del módulo.
     config_destroy(config);
     close(fd_storage);
     close(fd_placa);

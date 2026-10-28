@@ -53,3 +53,23 @@ bool placa_finalizar_job(uint32_t jid) {
     }
     return ok;
 }
+
+bool placa_cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
+    pthread_mutex_lock(&mutex_placa);
+    enviar_cargar_pagina(fd_placa, jid, nro_pagina);
+    t_paquete* respuesta = recibir_paquete(fd_placa);
+    pthread_mutex_unlock(&mutex_placa);
+
+    if (respuesta == NULL) {
+        log_error(logger, "La Placa se desconectó al cargar la página %u del Job %u", nro_pagina, jid);
+        return false;
+    }
+
+    bool ok = respuesta->codigo_operacion == RESPUESTA_OK;
+    paquete_destroy(respuesta);
+
+    if (!ok) {
+        log_error(logger, "La Placa no pudo cargar la página %u del Job %u", nro_pagina, jid);
+    }
+    return ok;
+}

@@ -29,7 +29,16 @@ typedef enum {
 
     // Respuestas genericas
     RESPUESTA_OK,
-    RESPUESTA_ERROR
+    RESPUESTA_ERROR,
+
+    ALLOC,
+    FREE,
+    RESPUESTA_ALLOC,
+    CARGAR_PAGINA,
+    LEER_MEMORIA,
+    ESCRIBIR_MEMORIA,
+    DATOS,
+    DESLOCKEAR_PAGINAS
 } op_code;
 
 typedef struct {

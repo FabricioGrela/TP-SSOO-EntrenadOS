@@ -22,14 +22,25 @@ typedef enum {
     // Planificador <-> Placa
     CREAR_JOB,
     FINALIZAR_JOB,
+    CARGAR_PAGINA,        // JID, nro_pagina
+    ASIGNAR_ESPACIO,      // JID, tamanio            -> OK + dir_logica | SIN_ESPACIO
+    LIBERAR_ESPACIO,      // JID, dir_logica
 
     // Core <-> Placa
     FETCH_INSTRUCCION,
     INSTRUCCION,
+    OBTENER_MARCO,        // JID, nro_pagina         -> OK + marco | PAGE_FAULT
+
+    // Planificador y Core <-> Placa
+    LEER_DATOS,           // JID, dir_fisica, tamanio -> OK + tamanio + bytes
+    ESCRIBIR_DATOS,       // JID, dir_fisica, tamanio, bytes
+    DESLOCKEAR_PAGINAS,   // JID
 
     // Respuestas genericas
     RESPUESTA_OK,
-    RESPUESTA_ERROR
+    RESPUESTA_ERROR,
+    RESPUESTA_PAGE_FAULT,
+    RESPUESTA_SIN_ESPACIO
 } op_code;
 
 typedef struct {

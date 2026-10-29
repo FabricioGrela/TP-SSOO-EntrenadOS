@@ -16,6 +16,7 @@
 #include "include/largo_plazo.h"
 #include "include/placa.h"
 #include "include/page_fault.h"
+#include "include/servicios.h"
 
 t_log* logger;
 
@@ -79,7 +80,7 @@ int main(int argc, char* argv[]) {
 
     placa_init(fd_placa);
     page_fault_init();
-
+    servicios_init(config_get_int_value(config, "RETARDO_LOADER"));
     int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
     if (fd_storage == -1) {
         log_error(logger, "No se pudo conectar al Storage");

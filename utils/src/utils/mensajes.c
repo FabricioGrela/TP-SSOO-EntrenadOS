@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include <string.h>
 #include <utils/mensajes.h>
 
@@ -89,6 +90,67 @@ t_devolucion leer_devolucion(t_paquete* paquete) {
         dev.nro_pagina = buffer_read_uint32(paquete->buffer);
     }
     return dev;
+}
+
+uint32_t tamanio_serializado_tramos(t_list* tramos) {
+    return sizeof(uint32_t) + list_size(tramos) * 2 * sizeof(uint32_t);
+}
+
+void buffer_add_tramos(t_buffer* buffer, t_list* tramos) {
+    buffer_add_uint32(buffer, list_size(tramos));
+    for (int i = 0; i < list_size(tramos); i++) {
+        t_tramo* tramo = list_get(tramos, i);
+        buffer_add_uint32(buffer, tramo->direccion_fisica);
+        buffer_add_uint32(buffer, tramo->tamanio);
+    }
+}
+
+t_list* buffer_read_tramos(t_buffer* buffer) {
+    t_list* tramos = list_create();
+    uint32_t cantidad = buffer_read_uint32(buffer);
+    for (uint32_t i = 0; i < cantidad; i++) {
+        t_tramo* tramo = malloc(sizeof(t_tramo));
+        tramo->direccion_fisica = buffer_read_uint32(buffer);
+        tramo->tamanio          = buffer_read_uint32(buffer);
+        list_add(tramos, tramo);
+    }
+    return tramos;
+}
+
+void enviar_devolucion_load_batch(int fd, uint32_t jid, t_contexto* ctx, char* archivo, uint32_t tamanio, t_list* tramos) {
+    uint32_t largo_archivo = strlen(archivo) + 1;
+    uint32_t tam_parametros = sizeof(uint32_t) + largo_archivo
+                            + sizeof(uint32_t)
+                            + tamanio_serializado_tramos(tramos);
+
+    t_paquete* paquete = crear_devolucion_syscall(jid, ctx, SYSCALL_LOAD_BATCH, tam_parametros);
+    buffer_add_string(paquete->buffer, archivo);
+    buffer_add_uint32(paquete->buffer, tamanio);
+    buffer_add_tramos(paquete->buffer, tramos);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+void enviar_devolucion_memoria(int fd, uint32_t jid, t_contexto* ctx, t_syscall_id syscall, uint32_t tamanio, t_list* tramos) {
+    uint32_t tam_parametros = sizeof(uint32_t) + tamanio_serializado_tramos(tramos);
+
+    t_paquete* paquete = crear_devolucion_syscall(jid, ctx, syscall, tam_parametros);
+    buffer_add_uint32(paquete->buffer, tamanio);
+    buffer_add_tramos(paquete->buffer, tramos);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+char* leer_parametros_load_batch(t_buffer* buffer, uint32_t* tamanio, t_list** tramos) {
+    char* archivo = buffer_read_string(buffer);
+    *tamanio = buffer_read_uint32(buffer);
+    *tramos  = buffer_read_tramos(buffer);
+    return archivo;
+}
+
+void leer_parametros_memoria(t_buffer* buffer, uint32_t* tamanio, t_list** tramos) {
+    *tamanio = buffer_read_uint32(buffer);
+    *tramos  = buffer_read_tramos(buffer);
 }
 
 void enviar_init_job(int fd, uint32_t jid, char* nombre_archivo) {
@@ -187,6 +249,18 @@ void enviar_free(int fd, uint32_t jid, uint32_t direccion_logica) {
 void leer_free(t_paquete* paquete, uint32_t* jid, uint32_t* direccion_logica) {
     *jid              = buffer_read_uint32(paquete->buffer);
     *direccion_logica = buffer_read_uint32(paquete->buffer);
+}
+
+void enviar_deslockear_paginas(int fd, uint32_t jid) {
+    t_paquete* paquete = paquete_create(DESLOCKEAR_PAGINAS);
+    paquete->buffer = buffer_create(sizeof(uint32_t));
+    buffer_add_uint32(paquete->buffer, jid);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+uint32_t leer_deslockear_paginas(t_paquete* paquete) {
+    return buffer_read_uint32(paquete->buffer);
 }
 
 void enviar_pedir_instruccion(int fd, uint32_t jid, uint32_t pc) {

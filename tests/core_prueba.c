@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <commons/log.h>
+#include <commons/collections/list.h>
 #include <utils/conexion.h>
 #include <utils/paquete.h>
 #include <utils/mensajes.h>
@@ -16,7 +17,7 @@
 #define MAX_JOBS                 64
 
 static bool ya_hizo_page_fault[MAX_JOBS];
-static bool escenario_memoria = false;
+static char* escenario = "";
 
 static bool hay_mensaje(int fd) {
     char byte;
@@ -103,13 +104,47 @@ static void pedir_free(int fd, uint32_t jid, uint32_t direccion, t_log* logger, 
 }
 
 static bool ejecutar_memoria(int fd, uint32_t jid, t_contexto* ctx, t_log* logger, bool* interrupcion_pendiente) {
-    if (!escenario_memoria) return true;
+    if (strcmp(escenario, "memoria") != 0) return true;
 
     if (jid == 0 && ctx->PC == 7)  return pedir_alloc(fd, jid, 1000, &ctx->AX, logger, interrupcion_pendiente);
     if (jid == 0 && ctx->PC == 9)  return pedir_alloc(fd, jid, 500,  &ctx->BX, logger, interrupcion_pendiente);
     if (jid == 0 && ctx->PC == 11) pedir_free(fd, jid, ctx->AX, logger, interrupcion_pendiente);
     if (jid == 1 && ctx->PC == 6)  return pedir_alloc(fd, jid, 999999, &ctx->AX, logger, interrupcion_pendiente);
     return true;
+}
+
+static void agregar_tramo(t_list* tramos, uint32_t direccion_fisica, uint32_t tamanio) {
+    t_tramo* tramo = malloc(sizeof(t_tramo));
+    tramo->direccion_fisica = direccion_fisica;
+    tramo->tamanio = tamanio;
+    list_add(tramos, tramo);
+}
+
+static void devolver_load_batch(int fd, uint32_t jid, t_contexto* ctx, uint32_t base, t_log* logger) {
+    t_list* tramos = list_create();
+    agregar_tramo(tramos, base, 32);
+    agregar_tramo(tramos, base + 100, 32);
+    enviar_devolucion_load_batch(fd, jid, ctx, "datos.bin", 64, tramos);
+    list_destroy_and_destroy_elements(tramos, free);
+    log_info(logger, "Job %u devuelto por LOAD_BATCH con PC = %u", jid, ctx->PC);
+}
+
+static void devolver_report(int fd, uint32_t jid, t_contexto* ctx, uint32_t base, t_log* logger) {
+    t_list* tramos = list_create();
+    agregar_tramo(tramos, base, 16);
+    enviar_devolucion_memoria(fd, jid, ctx, SYSCALL_REPORT, 16, tramos);
+    list_destroy_and_destroy_elements(tramos, free);
+    log_info(logger, "Job %u devuelto por REPORT con PC = %u", jid, ctx->PC);
+}
+
+static bool pedir_servicio(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
+    if (strcmp(escenario, "servicios") != 0) return false;
+
+    if (jid == 0 && ctx->PC == 7) { devolver_load_batch(fd, jid, ctx, 100, logger); return true; }
+    if (jid == 0 && ctx->PC == 9) { devolver_report(fd, jid, ctx, 300, logger);     return true; }
+    if (jid == 1 && ctx->PC == 6) { devolver_load_batch(fd, jid, ctx, 400, logger); return true; }
+    if (jid == 1 && ctx->PC == 8) { devolver_report(fd, jid, ctx, 600, logger);     return true; }
+    return false;
 }
 
 static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
@@ -151,6 +186,10 @@ static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
             return;
         }
 
+        if (pedir_servicio(fd, jid, ctx, logger)) {
+            return;
+        }
+
         if (interrumpido || check_interrupt(fd, jid, logger)) {
             enviar_devolucion_interrupcion(fd, jid, ctx);
             log_info(logger, "Job %u devuelto con PC = %u", jid, ctx->PC);
@@ -162,7 +201,7 @@ static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
 int main(int argc, char* argv[]) {
     char* ip     = argc > 1 ? argv[1] : "127.0.0.1";
     char* puerto = argc > 2 ? argv[2] : "8080";
-    escenario_memoria = argc > 3 && strcmp(argv[3], "memoria") == 0;
+    if (argc > 3) escenario = argv[3];
 
     t_log* logger = log_create("core_prueba.log", "CORE_PRUEBA", true, LOG_LEVEL_INFO);
 

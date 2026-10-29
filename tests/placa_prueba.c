@@ -107,7 +107,12 @@ int main(int argc, char* argv[]) {
                 enviar_respuesta(fd, true);
                 break;
             }
-
+            case DESLOCKEAR_PAGINAS: {
+                uint32_t jid = leer_deslockear_paginas(paquete);
+                log_info(logger, "JID: %u - Páginas deslockeadas", jid);
+                enviar_respuesta(fd, true);
+                break;
+            }
             default:
                 log_warning(logger, "Mensaje inesperado - Opcode: %d", paquete->codigo_operacion);
         }

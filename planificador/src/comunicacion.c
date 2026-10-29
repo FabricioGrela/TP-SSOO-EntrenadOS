@@ -11,6 +11,7 @@
 #include "include/largo_plazo.h"
 #include "include/page_fault.h"
 #include "include/placa.h"
+#include "include/servicios.h"
 
 void manejar_core(t_args_cliente* args);
 
@@ -40,6 +41,16 @@ void *router_de_clientes(void *arg) {
             free(args);
     }
     return NULL;
+}
+
+static char* nombre_syscall(t_syscall_id syscall) {
+    switch (syscall) {
+        case SYSCALL_EXIT:       return "EXIT";
+        case SYSCALL_LOAD_BATCH: return "LOAD_BATCH";
+        case SYSCALL_LABEL:      return "LABEL";
+        case SYSCALL_REPORT:     return "REPORT";
+        default:                 return "DESCONOCIDA";
+    }
 }
 
 static void advertir_jid_distinto(uint32_t jid, t_job* job, char* syscall, t_log* logger) {
@@ -158,6 +169,10 @@ void manejar_core(t_args_cliente* args) {
         }
 
         t_devolucion dev = leer_devolucion(paquete);
+        t_pedido_servicio* pedido = NULL;
+        if (dev.motivo == MOTIVO_SYSCALL && servicios_es_syscall_de_servicio(dev.syscall)) {
+            pedido = servicios_leer_pedido(job, dev.syscall, paquete->buffer);
+        }
         paquete_destroy(paquete);
 
         job->contexto = dev.contexto;
@@ -179,10 +194,15 @@ void manejar_core(t_args_cliente* args) {
 
             case MOTIVO_SYSCALL:
                 job->cant_syscalls++;
+                log_info(args->logger, "## (%u) - Solicitó syscall: %s", job->jid, nombre_syscall(dev.syscall));
                 switch (dev.syscall) {
                     case SYSCALL_EXIT:
-                        log_info(args->logger, "## (%u) - Solicitó syscall: EXIT", job->jid);
                         largo_plazo_finalizar_job(job, "EXIT");
+                        break;
+                    case SYSCALL_LOAD_BATCH:
+                    case SYSCALL_LABEL:
+                    case SYSCALL_REPORT:
+                        servicios_solicitar(dev.syscall, pedido);
                         break;
                     default:
                         log_warning(args->logger, "Syscall desconocida: %d", dev.syscall);

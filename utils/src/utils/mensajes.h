@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <commons/collections/list.h>
 #include <utils/paquete.h>
 #include <utils/contexto.h>
 
@@ -28,6 +29,11 @@ typedef struct {
     uint32_t nro_pagina;
 } t_devolucion;
 
+typedef struct {
+    uint32_t direccion_fisica;
+    uint32_t tamanio;
+} t_tramo;
+
 void enviar_dispatch(int fd, uint32_t jid, t_contexto* ctx);
 void leer_dispatch(t_paquete* paquete, uint32_t* jid, t_contexto* ctx);
 
@@ -41,6 +47,15 @@ t_paquete* crear_devolucion_syscall(uint32_t jid, t_contexto* ctx, t_syscall_id 
 void enviar_devolucion_page_fault(int fd, uint32_t jid, t_contexto* ctx, uint32_t nro_pagina);
 void enviar_devolucion_error(int fd, uint32_t jid, t_contexto* ctx);
 t_devolucion leer_devolucion(t_paquete* paquete);
+
+uint32_t tamanio_serializado_tramos(t_list* tramos);
+void buffer_add_tramos(t_buffer* buffer, t_list* tramos);
+t_list* buffer_read_tramos(t_buffer* buffer);
+
+void enviar_devolucion_load_batch(int fd, uint32_t jid, t_contexto* ctx, char* archivo, uint32_t tamanio, t_list* tramos);
+void enviar_devolucion_memoria(int fd, uint32_t jid, t_contexto* ctx, t_syscall_id syscall, uint32_t tamanio, t_list* tramos);
+char* leer_parametros_load_batch(t_buffer* buffer, uint32_t* tamanio, t_list** tramos);
+void leer_parametros_memoria(t_buffer* buffer, uint32_t* tamanio, t_list** tramos);
 
 void enviar_init_job(int fd, uint32_t jid, char* nombre_archivo);
 char* leer_init_job(t_paquete* paquete, uint32_t* jid);
@@ -62,6 +77,9 @@ uint32_t leer_respuesta_alloc(t_paquete* paquete);
 
 void enviar_free(int fd, uint32_t jid, uint32_t direccion_logica);
 void leer_free(t_paquete* paquete, uint32_t* jid, uint32_t* direccion_logica);
+
+void enviar_deslockear_paginas(int fd, uint32_t jid);
+uint32_t leer_deslockear_paginas(t_paquete* paquete);
 
 void enviar_pedir_instruccion(int fd, uint32_t jid, uint32_t pc);
 void leer_pedir_instruccion(t_paquete* paquete, uint32_t* jid, uint32_t* pc);

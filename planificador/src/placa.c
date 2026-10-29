@@ -94,3 +94,13 @@ bool placa_alloc(uint32_t jid, uint32_t tamanio, uint32_t* direccion_logica) {
     paquete_destroy(respuesta);
     return ok;
 }
+bool placa_deslockear_paginas(uint32_t jid) {
+    pthread_mutex_lock(&mutex_placa);
+    enviar_deslockear_paginas(fd_placa, jid);
+    t_paquete* respuesta = recibir_paquete(fd_placa);
+    pthread_mutex_unlock(&mutex_placa);
+
+    char operacion[64];
+    snprintf(operacion, sizeof(operacion), "deslockear las páginas del Job %u", jid);
+    return respuesta_ok(respuesta, operacion);
+}

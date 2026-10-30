@@ -17,7 +17,9 @@ typedef enum {
     DEVOLVER_JOB,
     INTERRUPCION,
     INIT_JOB,
-    RESPUESTA_SYSCALL,
+    RESPUESTA_SYSCALL,   // sin payload (INIT_JOB, FREE) o con un uint32 (ALLOC: dir. logica)
+    SOLICITAR_ALLOC,     // JID, tamanio
+    SOLICITAR_FREE,      // JID, dir_logica
 
     // Planificador <-> Placa
     CREAR_JOB,

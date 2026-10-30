@@ -1,17 +1,23 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <ctype.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <readline/readline.h>
+#include <readline/history.h>
 #include <commons/log.h>
 #include <commons/config.h>
 #include <utils/buffer.h>
 #include <utils/paquete.h>
 #include <utils/conexion.h>
 
-typedef struct {
-    char* puerto_escucha;
-    char* log_level;
-} t_config_storage;
+#include "filesystem.h"
+#include "comandos.h"
+
+#define MAX_WRITE_BYTES 20
+
 
 t_log* logger;
 t_config* config_storage;
@@ -25,6 +31,22 @@ t_config* cargar_config(char* path) {
     }
 
     return config;
+}
+
+// Verifica que estén todas las claves obligatorias antes de leerlas
+static int config_completa(t_config* config) {
+    const char* claves[] = {
+        "PUERTO_ESCUCHA", "LOG_LEVEL", "PATH_STORAGE", "CANT_BLOQUES",
+        "TAM_BLOQUE", "BLOQUES_DIRECTORIO", "RETARDO_ACCESO_BLOQUE", "RETARDO_COMMIT"
+    };
+
+    for (size_t i = 0; i < sizeof(claves) / sizeof(claves[0]); i++) {
+        if (!config_has_property(config, (char*) claves[i])) {
+            fprintf(stderr, "Falta la clave %s en el archivo de configuración\n", claves[i]);
+            return 0;
+        }
+    }
+    return 1;
 }
 
 // --- Utilidades ------------------------------------------------------------
@@ -58,16 +80,18 @@ void* atender_cliente(void* arg) {
 
     op_code codigo_handshake = handshake->codigo_operacion;
     paquete_destroy(handshake);
-     t_paquete* ok = paquete_create(HANDSHAKE_OK);
-        enviar_paquete(ok, socket_cliente);
-        paquete_destroy(ok);
+
+    t_paquete* ok = paquete_create(HANDSHAKE_OK);
+    enviar_paquete(ok, socket_cliente);
+    paquete_destroy(ok);
+
     // Log obligatorio de conexión recibida
     log_info(logger_local, "## Módulo: %s", nombre_modulo(codigo_handshake));
 
     // Loop de atención: por ahora solo sabemos responder al paquete de
-    // prueba y a la desconexión. Acá se van a ir agregando el resto de
-    // las operaciones de Storage (guardar/cargar/eliminar Checkpoint) en
-    // los próximos checks.
+    // prueba y a la desconexión. Acá se van a ir agregando las solicitudes
+    // del Planificador (guardar/cargar/eliminar Checkpoint) en el check 4,
+    // usando fs_guardar(), fs_cargar() y fs_eliminar().
     while (1) {
         t_paquete* paquete = recibir_paquete(socket_cliente);
 
@@ -94,7 +118,6 @@ void* atender_cliente(void* arg) {
         }
 
         paquete_destroy(paquete);
-   
     }
 }
 
@@ -112,9 +135,19 @@ int main(int argc, char* argv[]) {
     char* path_config = argv[1];
 
     config_storage = cargar_config(path_config);
+    if (config_storage == NULL || !config_completa(config_storage)) {
+        if (config_storage != NULL) config_destroy(config_storage);
+        return EXIT_FAILURE;
+    }
 
     storageConfig.puerto_escucha = config_get_string_value(config_storage, "PUERTO_ESCUCHA");
     storageConfig.log_level = config_get_string_value(config_storage, "LOG_LEVEL");
+    storageConfig.path_storage = config_get_string_value(config_storage, "PATH_STORAGE");
+    storageConfig.cant_bloques = config_get_int_value(config_storage, "CANT_BLOQUES");
+    storageConfig.tam_bloque = config_get_int_value(config_storage, "TAM_BLOQUE");
+    storageConfig.bloques_directorio = config_get_int_value(config_storage, "BLOQUES_DIRECTORIO");
+    storageConfig.retardo_acceso_bloque = config_get_int_value(config_storage, "RETARDO_ACCESO_BLOQUE");
+    storageConfig.retardo_commit = config_get_int_value(config_storage, "RETARDO_COMMIT");
 
     logger = log_create("storage.log", "STORAGE", true, log_level_from_string(storageConfig.log_level));
     if (logger == NULL) {
@@ -123,17 +156,36 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // Servidor multihilo
+    // Filesystem: se crea y formatea el volumen si no existe
 
-    int socket_servidor = iniciar_servidor(NULL, storageConfig.puerto_escucha, logger);
-    if (socket_servidor == -1) {
-        log_error(logger, "Fallo al iniciar el servidor. Cerrando módulo.");
+    if (fs_inicializar(storageConfig, logger) == -1) {
+        log_error(logger, "No se pudo inicializar el filesystem. Cerrando módulo.");
         config_destroy(config_storage);
         log_destroy(logger);
         return EXIT_FAILURE;
     }
 
-    log_info(logger, "Storage listo para recibir conexiones");
+    // Servidor multihilo
+
+    int socket_servidor = iniciar_servidor(NULL, storageConfig.puerto_escucha, logger);
+    if (socket_servidor == -1) {
+        log_error(logger, "Fallo al iniciar el servidor. Cerrando módulo.");
+        fs_destruir();
+        config_destroy(config_storage);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    log_debug(logger, "Storage listo para recibir conexiones");
+
+    // Consola local en su propio hilo (el hilo principal queda atendiendo conexiones)
+
+    pthread_t hilo_consola;
+    if (pthread_create(&hilo_consola, NULL, consola, NULL) != 0) {
+        log_error(logger, "No se pudo crear el hilo de la consola");
+    } else {
+        pthread_detach(hilo_consola);
+    }
 
     while (1) {
         int socket_cliente = esperar_cliente(socket_servidor, logger);
@@ -153,6 +205,7 @@ int main(int argc, char* argv[]) {
         pthread_detach(hilo_cliente);
     }
 
+    fs_destruir();
     config_destroy(config_storage);
     close(socket_servidor);
     log_destroy(logger);

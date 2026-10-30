@@ -44,8 +44,22 @@ int main(int argc, char* argv[]) {
     char* ip_placa = config_get_string_value(config, "IP_PLACA");
     char* puerto_placa = config_get_string_value(config, "PUERTO_PLACA");
 
-    log_debug(logger, "Config leído correctamente. Planificador: %s:%s - Placa: %s:%s",
-              ip_planificador, puerto_planificador, ip_placa, puerto_placa);
+    if (!config_has_property(config, "TAM_PAGINA")) {
+        fprintf(stderr, "Falta TAM_PAGINA en el archivo de configuracion\n");
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+    int tam_pagina = config_get_int_value(config, "TAM_PAGINA");
+    if (tam_pagina <= 0) {
+        fprintf(stderr, "TAM_PAGINA debe ser mayor a 0\n");
+        config_destroy(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    log_debug(logger, "Config leído correctamente. Planificador: %s:%s - Placa: %s:%s - Tam. página: %d",
+              ip_planificador, puerto_planificador, ip_placa, puerto_placa, tam_pagina);
 
     // ------------------------------------------------------------
     // Conexion + Handshake con el Planificador
@@ -66,7 +80,7 @@ int main(int argc, char* argv[]) {
         log_destroy(logger);
         return EXIT_FAILURE;
     }
-    log_info(logger, "## Conectado a Planificador exitosamente");  
+    log_info(logger, "## Conectado a Planificador exitosamente");
 
     // ------------------------------------------------------------
     // Conexion + Handshake con la Placa
@@ -87,13 +101,14 @@ int main(int argc, char* argv[]) {
         log_destroy(logger);
         return EXIT_FAILURE;
     }
-    log_info(logger, "## Conectado a Placa exitosamente");   
-
+    log_info(logger, "## Conectado a Placa exitosamente");
 
     t_core core = {
         .fd_planificador = fd_planificador,
         .fd_placa = fd_placa,
-        .logger = logger
+        .logger = logger,
+        .tam_pagina = (uint32_t) tam_pagina,
+        .hay_locks = false
     };
 
     int seguir = 1;
@@ -128,7 +143,6 @@ int main(int argc, char* argv[]) {
         if (p != NULL) paquete_destroy(p);
     }
 
-  
     config_destroy(config);
     close(fd_planificador);
     close(fd_placa);

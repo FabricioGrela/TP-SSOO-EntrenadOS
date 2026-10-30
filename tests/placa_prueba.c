@@ -11,6 +11,12 @@
 #define DEMORA_CARGA_PAGINA_MS 200
 #define ALLOC_MAXIMO           100000
 
+static void responder_vacio(int fd, op_code codigo) {
+    t_paquete* paquete = paquete_create(codigo);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
 int main(int argc, char* argv[]) {
     char* puerto = argc > 1 ? argv[1] : "8081";
     uint32_t proxima_direccion = 0;
@@ -40,9 +46,7 @@ int main(int argc, char* argv[]) {
     }
     paquete_destroy(handshake);
 
-    t_paquete* ok = paquete_create(HANDSHAKE_OK);
-    enviar_paquete(ok, fd);
-    paquete_destroy(ok);
+    responder_vacio(fd, HANDSHAKE_OK);
     log_info(logger, "Handshake OK con el Planificador");
 
     while (1) {
@@ -77,73 +81,79 @@ int main(int argc, char* argv[]) {
             }
 
             case CARGAR_PAGINA: {
-                uint32_t jid, nro_pagina;
-                leer_cargar_pagina(paquete, &jid, &nro_pagina);
+                uint32_t jid, pagina;
+                leer_cargar_pagina(paquete, &jid, &pagina);
                 usleep(DEMORA_CARGA_PAGINA_MS * 1000);
-                log_info(logger, "JID: %u - Página %u cargada", jid, nro_pagina);
+                log_info(logger, "JID: %u - Página %u cargada", jid, pagina);
                 enviar_respuesta(fd, true);
                 break;
             }
 
-            case ALLOC: {
+            case ASIGNAR_ESPACIO: {
                 uint32_t jid, tamanio;
-                leer_alloc(paquete, &jid, &tamanio);
+                leer_asignar_espacio(paquete, &jid, &tamanio);
 
                 if (tamanio > ALLOC_MAXIMO) {
                     log_info(logger, "JID: %u - ALLOC rechazado (%u bytes)", jid, tamanio);
-                    enviar_respuesta(fd, false);
+                    responder_vacio(fd, RESPUESTA_SIN_ESPACIO);
                 } else {
                     log_info(logger, "JID: %u - ALLOC de %u bytes en la dirección %u", jid, tamanio, proxima_direccion);
-                    enviar_respuesta_alloc(fd, proxima_direccion);
+                    enviar_respuesta_ok_valor(fd, proxima_direccion);
                     proxima_direccion += tamanio;
                 }
                 break;
             }
 
-            case FREE: {
-                uint32_t jid, direccion_logica;
-                leer_free(paquete, &jid, &direccion_logica);
-                log_info(logger, "JID: %u - FREE de la dirección %u", jid, direccion_logica);
+            case LIBERAR_ESPACIO: {
+                uint32_t jid, dir_logica;
+                leer_liberar_espacio(paquete, &jid, &dir_logica);
+                log_info(logger, "JID: %u - FREE de la dirección %u", jid, dir_logica);
                 enviar_respuesta(fd, true);
                 break;
             }
+
             case DESLOCKEAR_PAGINAS: {
                 uint32_t jid = leer_deslockear_paginas(paquete);
                 log_info(logger, "JID: %u - Páginas deslockeadas", jid);
                 enviar_respuesta(fd, true);
                 break;
             }
-                        case ESCRIBIR_MEMORIA: {
-                uint32_t jid, direccion_fisica, tamanio;
-                unsigned char* datos = leer_escribir_memoria(paquete, &jid, &direccion_fisica, &tamanio);
+
+            case ESCRIBIR_DATOS: {
+                uint32_t jid, dir_fisica, tamanio;
+                unsigned char* datos = leer_escribir_datos(paquete, &jid, &dir_fisica, &tamanio);
 
                 char* hexa = malloc(tamanio * 2 + 1);
+                hexa[0] = '\0';
                 for (uint32_t i = 0; i < tamanio; i++) {
                     sprintf(hexa + i * 2, "%02x", datos[i]);
                 }
-                log_info(logger, "JID: %u - Escritura en %u de %u bytes: %s", jid, direccion_fisica, tamanio, hexa);
+                log_info(logger, "JID: %u - Escritura en %u de %u bytes: %s", jid, dir_fisica, tamanio, hexa);
 
                 free(hexa);
                 free(datos);
                 enviar_respuesta(fd, true);
                 break;
             }
-                        case LEER_MEMORIA: {
-                uint32_t jid, direccion_fisica, tamanio;
-                leer_pedido_lectura(paquete, &jid, &direccion_fisica, &tamanio);
 
-                unsigned char* datos = malloc(tamanio);
+            case LEER_DATOS: {
+                uint32_t jid, dir_fisica, tamanio;
+                leer_pedido_leer_datos(paquete, &jid, &dir_fisica, &tamanio);
+
+                unsigned char* datos = malloc(tamanio > 0 ? tamanio : 1);
                 for (uint32_t i = 0; i < tamanio; i++) {
-                    datos[i] = (direccion_fisica + i) & 0xFF;
+                    datos[i] = (dir_fisica + i) & 0xFF;
                 }
-                log_info(logger, "JID: %u - Lectura en %u de %u bytes", jid, direccion_fisica, tamanio);
+                log_info(logger, "JID: %u - Lectura en %u de %u bytes", jid, dir_fisica, tamanio);
 
-                enviar_datos(fd, datos, tamanio);
+                enviar_respuesta_ok_datos(fd, datos, tamanio);
                 free(datos);
                 break;
             }
+
             default:
                 log_warning(logger, "Mensaje inesperado - Opcode: %d", paquete->codigo_operacion);
+                responder_vacio(fd, RESPUESTA_ERROR);
         }
 
         paquete_destroy(paquete);

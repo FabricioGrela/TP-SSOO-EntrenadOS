@@ -5,7 +5,6 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <commons/log.h>
-#include <commons/collections/list.h>
 #include <utils/conexion.h>
 #include <utils/paquete.h>
 #include <utils/mensajes.h>
@@ -84,9 +83,9 @@ static bool pedir_alloc(int fd, uint32_t jid, uint32_t tamanio, uint32_t* destin
     t_paquete* respuesta = esperar_respuesta(fd, jid, logger, interrupcion_pendiente);
     if (respuesta == NULL) return false;
 
-    bool ok = respuesta->codigo_operacion == RESPUESTA_ALLOC;
+    bool ok = respuesta->codigo_operacion == RESPUESTA_SYSCALL;
     if (ok) {
-        *destino = leer_respuesta_alloc(respuesta);
+        *destino = leer_respuesta_valor(respuesta);
         log_info(logger, "Job %u recibió la dirección %u", jid, *destino);
     } else {
         log_info(logger, "Job %u: ALLOC rechazado", jid);
@@ -113,36 +112,27 @@ static bool ejecutar_memoria(int fd, uint32_t jid, t_contexto* ctx, t_log* logge
     return true;
 }
 
-static void agregar_tramo(t_list* tramos, uint32_t direccion_fisica, uint32_t tamanio) {
-    t_tramo* tramo = malloc(sizeof(t_tramo));
-    tramo->direccion_fisica = direccion_fisica;
-    tramo->tamanio = tamanio;
-    list_add(tramos, tramo);
+static void devolver_exit(int fd, uint32_t jid, t_contexto* ctx) {
+    t_paquete* fin = crear_devolucion_syscall(jid, ctx, SYSCALL_EXIT, 0);
+    enviar_paquete(fin, fd);
+    paquete_destroy(fin);
 }
 
 static void devolver_load_batch(int fd, uint32_t jid, t_contexto* ctx, uint32_t base, t_log* logger) {
-    t_list* tramos = list_create();
-    agregar_tramo(tramos, base, 32);
-    agregar_tramo(tramos, base + 100, 32);
-    enviar_devolucion_load_batch(fd, jid, ctx, "datos.bin", 64, tramos);
-    list_destroy_and_destroy_elements(tramos, free);
+    t_tramo tramos[2] = { { base, 32 }, { base + 100, 32 } };
+    enviar_devolucion_load_batch(fd, jid, ctx, "datos.bin", 64, tramos, 2);
     log_info(logger, "Job %u devuelto por LOAD_BATCH con PC = %u", jid, ctx->PC);
 }
 
 static void devolver_report(int fd, uint32_t jid, t_contexto* ctx, uint32_t base, t_log* logger) {
-    t_list* tramos = list_create();
-    agregar_tramo(tramos, base, 16);
-    enviar_devolucion_memoria(fd, jid, ctx, SYSCALL_REPORT, 16, tramos);
-    list_destroy_and_destroy_elements(tramos, free);
+    t_tramo tramos[1] = { { base, 16 } };
+    enviar_devolucion_memoria(fd, jid, ctx, SYSCALL_REPORT, 16, tramos, 1);
     log_info(logger, "Job %u devuelto por REPORT con PC = %u", jid, ctx->PC);
 }
 
 static void devolver_label(int fd, uint32_t jid, t_contexto* ctx, uint32_t base, t_log* logger) {
-    t_list* tramos = list_create();
-    agregar_tramo(tramos, base, 4);
-    agregar_tramo(tramos, base + 100, 4);
-    enviar_devolucion_memoria(fd, jid, ctx, SYSCALL_LABEL, 8, tramos);
-    list_destroy_and_destroy_elements(tramos, free);
+    t_tramo tramos[2] = { { base, 4 }, { base + 100, 4 } };
+    enviar_devolucion_memoria(fd, jid, ctx, SYSCALL_LABEL, 8, tramos, 2);
     log_info(logger, "Job %u devuelto por LABEL con PC = %u", jid, ctx->PC);
 }
 
@@ -178,9 +168,7 @@ static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
         ctx->PC++;
 
         if (ctx->PC >= INSTRUCCIONES_HASTA_EXIT) {
-            t_paquete* fin = crear_devolucion_syscall(jid, ctx, SYSCALL_EXIT, 0);
-            enviar_paquete(fin, fd);
-            paquete_destroy(fin);
+            devolver_exit(fd, jid, ctx);
             log_info(logger, "Job %u terminó con EXIT", jid);
             return;
         }
@@ -196,7 +184,7 @@ static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
         }
 
         if (!ejecutar_memoria(fd, jid, ctx, logger, &interrumpido)) {
-            enviar_devolucion_error(fd, jid, ctx);
+            devolver_exit(fd, jid, ctx);
             log_info(logger, "Job %u devuelto por error de memoria", jid);
             return;
         }

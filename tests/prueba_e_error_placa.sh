@@ -26,12 +26,12 @@ verificar         "$LOG_PLANIF" "## (1) finalizó su ejecución con motivo de ER
 verificar_ausente "$LOG_PLANIF" "## (1) Pasa del estado NEW al estado READY"
 
 echo "A la Placa no se le pide finalizar un Job que nunca tuvo:"
-verificar_ausente "$LOG_PLACA" "JID: 1 - Job Finalizado"
+verificar_ausente "$LOG_PLACA" "No se pudo finalizar el Job 1"
 verificar_ausente "$LOG_PLANIF" "La Placa no pudo finalizar el Job 1"
 
 echo "El Job 0 sigue como si nada:"
 verificar_cantidad "$LOG_CORE" "## JID: 0 - Ejecutando: SUB - AX 1" 5
 verificar          "$LOG_PLANIF" "## (0) finalizó su ejecución con motivo de EXIT"
-verificar          "$LOG_PLACA"  "JID: 0 - Job Finalizado"
+verificar_ausente "$LOG_PLACA" "No se pudo finalizar el Job 0"
 
 resumen

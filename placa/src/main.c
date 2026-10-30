@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <stdbool.h>
 #include <unistd.h>
 #include <pthread.h>
@@ -10,6 +11,8 @@
 #include <utils/paquete.h>
 #include <utils/buffer.h>
 #include "instrucciones.h"
+#include "memoria.h"
+#include "offload.h"
 
 // --- Estructuras y variables globales del módulo -----------------------
 
@@ -17,7 +20,13 @@ typedef struct {
     char* puerto_escucha;
     char* log_level;
     char* path_instrucciones;
-    int retardo_memoria;   
+    int retardo_memoria;
+    int tam_memoria;
+    int tam_pagina;
+    char* algoritmo_reemplazo;
+    char* path_offload;
+    int tam_offload;
+    int retardo_offload;
 } t_config_placa;
 
 static t_log* logger;
@@ -37,7 +46,13 @@ t_config_placa* cargar_config(char* path) {
     nuevo->puerto_escucha = config_get_string_value(config, "PUERTO_ESCUCHA");
     nuevo->log_level = config_get_string_value(config, "LOG_LEVEL");
     nuevo->path_instrucciones = config_get_string_value(config, "PATH_INSTRUCCIONES");
-    nuevo->retardo_memoria = config_get_int_value(config, "RETARDO_MEMORIA");   
+    nuevo->retardo_memoria = config_get_int_value(config, "RETARDO_MEMORIA");
+    nuevo->tam_memoria = config_get_int_value(config, "TAM_MEMORIA");
+    nuevo->tam_pagina = config_get_int_value(config, "TAM_PAGINA");
+    nuevo->algoritmo_reemplazo = config_get_string_value(config, "ALGORITMO_REEMPLAZO");
+    nuevo->path_offload = config_get_string_value(config, "PATH_OFFLOAD");
+    nuevo->tam_offload = config_get_int_value(config, "TAM_OFFLOAD");
+    nuevo->retardo_offload = config_get_int_value(config, "RETARDO_OFFLOAD");
     return nuevo;
 }
 
@@ -53,7 +68,9 @@ char* nombre_modulo(op_code codigo) {
     }
 }
 
-static void esperar_retardo(void) {
+// Retardo de la memoria de instrucciones (fetch). Los retardos de acceso a
+// páginas de usuario los aplica memoria.c.
+static void esperar_retardo_fetch(void) {
     usleep(config_placa->retardo_memoria * 1000);
 }
 
@@ -73,22 +90,47 @@ static void responder_string(int socket_cliente, op_code codigo, char* texto) {
     paquete_destroy(respuesta);
 }
 
-// --- Operaciones de la Placa -----------------------------------------------
+// Responde con un paquete que lleva un único uint32.
+static void responder_uint32(int socket_cliente, op_code codigo, uint32_t valor) {
+    t_paquete* respuesta = paquete_create(codigo);
+    respuesta->buffer = buffer_create(sizeof(uint32_t));
+    buffer_add_uint32(respuesta->buffer, valor);
+    enviar_paquete(respuesta, socket_cliente);
+    paquete_destroy(respuesta);
+}
+
+// Traduce el resultado de memoria.c al código de respuesta del protocolo.
+static void responder_resultado(int socket_cliente, t_resultado_mem resultado) {
+    switch (resultado) {
+        case MEM_OK:          responder_vacio(socket_cliente, RESPUESTA_OK);          break;
+        case MEM_PAGE_FAULT:  responder_vacio(socket_cliente, RESPUESTA_PAGE_FAULT);  break;
+        case MEM_SIN_ESPACIO: responder_vacio(socket_cliente, RESPUESTA_SIN_ESPACIO); break;
+        default:              responder_vacio(socket_cliente, RESPUESTA_ERROR);       break;
+    }
+}
+
+// Verifica que el paquete traiga al menos "minimo" bytes de payload.
+// Si no, responde ERROR y devuelve false.
+static bool payload_valido(t_log* log_local, int socket_cliente, t_paquete* paquete,
+                           uint32_t minimo, char* operacion) {
+    if (paquete->buffer == NULL || paquete->buffer->size < minimo) {
+        log_error(log_local, "%s con datos insuficientes", operacion);
+        responder_vacio(socket_cliente, RESPUESTA_ERROR);
+        return false;
+    }
+    return true;
+}
+
+// --- Operaciones: memoria de instrucciones y Jobs ---------------------------
 
 // Payload: JID (uint32) + nombre del archivo de pseudocódigo (string)
 static void atender_crear_job(t_log* log_local, int socket_cliente, t_paquete* paquete) {
-    esperar_retardo();   
-
-    if (paquete->buffer == NULL) {
-        log_error(log_local, "CREAR_JOB sin datos");
-        responder_vacio(socket_cliente, RESPUESTA_ERROR);
-        return;
-    }
+    if (!payload_valido(log_local, socket_cliente, paquete, sizeof(uint32_t), "CREAR_JOB")) return;
 
     uint32_t jid = buffer_read_uint32(paquete->buffer);
     char* archivo = buffer_read_string(paquete->buffer);
 
-    if (instrucciones_crear_job(jid, archivo)) {
+    if (instrucciones_crear_job(jid, archivo) && memoria_crear_job(jid)) {
         log_info(log_local, "## JID: %u - Job Creado", jid);
         responder_vacio(socket_cliente, RESPUESTA_OK);
     } else {
@@ -101,13 +143,9 @@ static void atender_crear_job(t_log* log_local, int socket_cliente, t_paquete* p
 
 // Payload: JID (uint32) + PC (uint32). Responde la instrucción como string.
 static void atender_obtener_instruccion(t_log* log_local, int socket_cliente, t_paquete* paquete) {
-    esperar_retardo();   
+    esperar_retardo_fetch();
 
-    if (paquete->buffer == NULL) {
-        log_error(log_local, "FETCH_INSTRUCCION sin datos");
-        responder_vacio(socket_cliente, RESPUESTA_ERROR);
-        return;
-    }
+    if (!payload_valido(log_local, socket_cliente, paquete, 2 * sizeof(uint32_t), "FETCH_INSTRUCCION")) return;
 
     uint32_t jid = buffer_read_uint32(paquete->buffer);
     uint32_t pc = buffer_read_uint32(paquete->buffer);
@@ -124,24 +162,168 @@ static void atender_obtener_instruccion(t_log* log_local, int socket_cliente, t_
     }
 }
 
+// Payload: JID (uint32). Libera instrucciones, marcos, Offload y tabla de páginas.
 static void atender_finalizar_job(t_log* log_local, int socket_cliente, t_paquete* paquete) {
-    esperar_retardo();
-
-    if (paquete->buffer == NULL) {
-        log_error(log_local, "FINALIZAR_JOB sin datos");
-        responder_vacio(socket_cliente, RESPUESTA_ERROR);
-        return;
-    }
+    if (!payload_valido(log_local, socket_cliente, paquete, sizeof(uint32_t), "FINALIZAR_JOB")) return;
 
     uint32_t jid = buffer_read_uint32(paquete->buffer);
 
-    if (instrucciones_finalizar_job(jid)) {
-        log_info(log_local, "JID: %u - Job Finalizado", jid);
+    bool ok_memoria = memoria_finalizar_job(jid);
+    bool ok_instrucciones = instrucciones_finalizar_job(jid);
+
+    if (ok_memoria && ok_instrucciones) {
+        log_debug(log_local, "JID: %u - Job Finalizado", jid);
         responder_vacio(socket_cliente, RESPUESTA_OK);
     } else {
         log_error(log_local, "No se pudo finalizar el Job %u: no existe", jid);
         responder_vacio(socket_cliente, RESPUESTA_ERROR);
     }
+}
+
+// --- Operaciones: memoria de usuario ------------------------------------------
+
+// Payload: JID + tamaño en bytes. Responde OK + dirección lógica (uint32),
+// SIN_ESPACIO si el Offload no alcanza, o ERROR.
+static void atender_asignar_espacio(t_log* log_local, int socket_cliente, t_paquete* paquete) {
+    if (!payload_valido(log_local, socket_cliente, paquete, 2 * sizeof(uint32_t), "ASIGNAR_ESPACIO")) return;
+
+    uint32_t jid = buffer_read_uint32(paquete->buffer);
+    uint32_t tamanio = buffer_read_uint32(paquete->buffer);
+    uint32_t dir_logica = 0;
+
+    t_resultado_mem r = memoria_asignar(jid, tamanio, &dir_logica);
+
+    if (r == MEM_OK) {
+        responder_uint32(socket_cliente, RESPUESTA_OK, dir_logica);
+    } else {
+        if (r == MEM_SIN_ESPACIO) log_warning(log_local, "JID: %u - Sin espacio en Offload para %u bytes", jid, tamanio);
+        else                      log_error(log_local, "JID: %u - ASIGNAR_ESPACIO inválido (tamaño %u)", jid, tamanio);
+        responder_resultado(socket_cliente, r);
+    }
+}
+
+// Payload: JID + dirección lógica.
+static void atender_liberar_espacio(t_log* log_local, int socket_cliente, t_paquete* paquete) {
+    if (!payload_valido(log_local, socket_cliente, paquete, 2 * sizeof(uint32_t), "LIBERAR_ESPACIO")) return;
+
+    uint32_t jid = buffer_read_uint32(paquete->buffer);
+    uint32_t dir_logica = buffer_read_uint32(paquete->buffer);
+
+    t_resultado_mem r = memoria_liberar(jid, dir_logica);
+    if (r != MEM_OK) log_error(log_local, "JID: %u - LIBERAR_ESPACIO inválido (dir. lógica %u)", jid, dir_logica);
+    responder_resultado(socket_cliente, r);
+}
+
+// Payload: JID + número de página. Responde OK + marco (uint32) y deja la
+// página lockeada, o PAGE_FAULT, o ERROR.
+static void atender_obtener_marco(t_log* log_local, int socket_cliente, t_paquete* paquete) {
+    if (!payload_valido(log_local, socket_cliente, paquete, 2 * sizeof(uint32_t), "OBTENER_MARCO")) return;
+
+    uint32_t jid = buffer_read_uint32(paquete->buffer);
+    uint32_t pagina = buffer_read_uint32(paquete->buffer);
+    uint32_t marco = 0;
+
+    t_resultado_mem r = memoria_obtener_marco(jid, pagina, &marco);
+
+    if (r == MEM_OK) {
+        responder_uint32(socket_cliente, RESPUESTA_OK, marco);
+    } else {
+        if (r == MEM_ERROR) log_error(log_local, "JID: %u - OBTENER_MARCO inválido (página %u)", jid, pagina);
+        responder_resultado(socket_cliente, r);
+    }
+}
+
+// Payload: JID + número de página. Responde OK una vez cargada.
+static void atender_cargar_pagina(t_log* log_local, int socket_cliente, t_paquete* paquete) {
+    if (!payload_valido(log_local, socket_cliente, paquete, 2 * sizeof(uint32_t), "CARGAR_PAGINA")) return;
+
+    uint32_t jid = buffer_read_uint32(paquete->buffer);
+    uint32_t pagina = buffer_read_uint32(paquete->buffer);
+
+    t_resultado_mem r = memoria_cargar_pagina(jid, pagina);
+
+    if (r == MEM_SIN_VICTIMA) log_error(log_local, "JID: %u - No hay marco libre ni víctima posible (todo lockeado)", jid);
+    else if (r == MEM_ERROR)  log_error(log_local, "JID: %u - CARGAR_PAGINA inválido (página %u)", jid, pagina);
+
+    responder_resultado(socket_cliente, r);
+}
+
+// Payload: JID + dirección física + tamaño. Responde OK + tamaño (uint32) + bytes.
+static void atender_leer_datos(t_log* log_local, int socket_cliente, t_paquete* paquete) {
+    if (!payload_valido(log_local, socket_cliente, paquete, 3 * sizeof(uint32_t), "LEER_DATOS")) return;
+
+    uint32_t jid = buffer_read_uint32(paquete->buffer);
+    uint32_t dir_fisica = buffer_read_uint32(paquete->buffer);
+    uint32_t tamanio = buffer_read_uint32(paquete->buffer);
+
+    void* datos = malloc(tamanio > 0 ? tamanio : 1);
+    t_resultado_mem r = memoria_leer(jid, dir_fisica, tamanio, datos);
+
+    if (r == MEM_OK) {
+        t_paquete* respuesta = paquete_create(RESPUESTA_OK);
+        respuesta->buffer = buffer_create(sizeof(uint32_t) + tamanio);
+        buffer_add_uint32(respuesta->buffer, tamanio);
+        buffer_add(respuesta->buffer, datos, tamanio);
+        enviar_paquete(respuesta, socket_cliente);
+        paquete_destroy(respuesta);
+    } else {
+        log_error(log_local, "JID: %u - LEER_DATOS inválido (dir. física %u, tamaño %u)", jid, dir_fisica, tamanio);
+        responder_vacio(socket_cliente, RESPUESTA_ERROR);
+    }
+
+    free(datos);
+}
+
+// Payload: JID + dirección física + tamaño + bytes (tamaño bytes).
+static void atender_escribir_datos(t_log* log_local, int socket_cliente, t_paquete* paquete) {
+    if (!payload_valido(log_local, socket_cliente, paquete, 3 * sizeof(uint32_t), "ESCRIBIR_DATOS")) return;
+
+    uint32_t jid = buffer_read_uint32(paquete->buffer);
+    uint32_t dir_fisica = buffer_read_uint32(paquete->buffer);
+    uint32_t tamanio = buffer_read_uint32(paquete->buffer);
+
+    if (paquete->buffer->size - paquete->buffer->offset < tamanio) {
+        log_error(log_local, "ESCRIBIR_DATOS: el contenido es menor al tamaño indicado (%u)", tamanio);
+        responder_vacio(socket_cliente, RESPUESTA_ERROR);
+        return;
+    }
+
+    void* datos = malloc(tamanio > 0 ? tamanio : 1);
+    buffer_read(paquete->buffer, datos, tamanio);
+
+    t_resultado_mem r = memoria_escribir(jid, dir_fisica, tamanio, datos);
+    if (r != MEM_OK) log_error(log_local, "JID: %u - ESCRIBIR_DATOS inválido (dir. física %u, tamaño %u)", jid, dir_fisica, tamanio);
+    responder_resultado(socket_cliente, r);
+
+    free(datos);
+}
+
+// Payload: JID.
+static void atender_deslockear_paginas(t_log* log_local, int socket_cliente, t_paquete* paquete) {
+    if (!payload_valido(log_local, socket_cliente, paquete, sizeof(uint32_t), "DESLOCKEAR_PAGINAS")) return;
+
+    uint32_t jid = buffer_read_uint32(paquete->buffer);
+    memoria_deslockear(jid);
+    responder_vacio(socket_cliente, RESPUESTA_OK);
+}
+
+// --- Consola local (stdin) ---------------------------------------------------
+
+static void* consola(void* arg) {
+    (void) arg;
+    char* linea = NULL;
+    size_t cap = 0;
+
+    while (getline(&linea, &cap, stdin) != -1) {
+        linea[strcspn(linea, "\r\n")] = '\0';
+
+        if (strcasecmp(linea, "INFO") == 0)      memoria_info();
+        else if (strcasecmp(linea, "TLS") == 0)  memoria_tls();
+        else if (linea[0] != '\0')               printf("Comando desconocido: %s (disponibles: INFO, TLS)\n", linea);
+    }
+
+    free(linea);
+    return NULL;
 }
 
 // --- Atención de un cliente (corre en su propio hilo) -----------------------
@@ -191,20 +373,18 @@ void* atender_cliente(void* arg) {
                 responder_string(socket_cliente, PAQUETE_PRUEBA, "Recibido OK");
                 break;
             }
-            case CREAR_JOB: {
-                atender_crear_job(logger_local, socket_cliente, paquete);
-                break;
-            }
-            case FETCH_INSTRUCCION: {
-                atender_obtener_instruccion(logger_local, socket_cliente, paquete);
-                break;
-            }
-            case FINALIZAR_JOB: {   
-                atender_finalizar_job(logger_local, socket_cliente, paquete);
-                break;
-            }
+            case CREAR_JOB:          atender_crear_job(logger_local, socket_cliente, paquete);          break;
+            case FETCH_INSTRUCCION:  atender_obtener_instruccion(logger_local, socket_cliente, paquete); break;
+            case FINALIZAR_JOB:      atender_finalizar_job(logger_local, socket_cliente, paquete);      break;
+            case ASIGNAR_ESPACIO:    atender_asignar_espacio(logger_local, socket_cliente, paquete);    break;
+            case LIBERAR_ESPACIO:    atender_liberar_espacio(logger_local, socket_cliente, paquete);    break;
+            case OBTENER_MARCO:      atender_obtener_marco(logger_local, socket_cliente, paquete);      break;
+            case CARGAR_PAGINA:      atender_cargar_pagina(logger_local, socket_cliente, paquete);      break;
+            case LEER_DATOS:         atender_leer_datos(logger_local, socket_cliente, paquete);         break;
+            case ESCRIBIR_DATOS:     atender_escribir_datos(logger_local, socket_cliente, paquete);     break;
+            case DESLOCKEAR_PAGINAS: atender_deslockear_paginas(logger_local, socket_cliente, paquete); break;
             default: {
-                log_warning(logger_local, "Se recibió una operación no soportada todavía: %d", paquete->codigo_operacion);
+                log_warning(logger_local, "Se recibió una operación no soportada: %d", paquete->codigo_operacion);
                 // Siempre se responde, para que el que preguntó no quede bloqueado
                 responder_vacio(socket_cliente, RESPUESTA_ERROR);
                 break;
@@ -234,6 +414,22 @@ int main(int argc, char* argv[]) {
 
     instrucciones_init(config_placa->path_instrucciones);
 
+    if (!offload_init(config_placa->path_offload, config_placa->tam_offload,
+                      config_placa->tam_pagina, config_placa->retardo_offload)) {
+        log_error(logger, "No se pudo inicializar el Offload (%s). Abortando.", config_placa->path_offload);
+        return EXIT_FAILURE;
+    }
+
+    if (!memoria_init(config_placa->tam_memoria, config_placa->tam_pagina,
+                      config_placa->retardo_memoria, config_placa->algoritmo_reemplazo, logger)) {
+        log_error(logger, "No se pudo inicializar la memoria (TAM_MEMORIA debe ser múltiplo de TAM_PAGINA). Abortando.");
+        return EXIT_FAILURE;
+    }
+
+    pthread_t hilo_consola;
+    pthread_create(&hilo_consola, NULL, consola, NULL);
+    pthread_detach(hilo_consola);
+
     int socket_servidor = iniciar_servidor(NULL, config_placa->puerto_escucha, logger);
     if (socket_servidor == -1) {
         log_error(logger, "No se pudo iniciar el servidor de la Placa. Abortando.");
@@ -262,6 +458,9 @@ int main(int argc, char* argv[]) {
         pthread_detach(hilo_cliente);
     }
 
+    // (Inalcanzable mientras el loop sea infinito; queda por si se agrega un handler de SIGINT.)
+    memoria_destroy();
+    offload_destroy();
     instrucciones_destroy();
     config_destroy(config);
     free(config_placa);

@@ -1,3 +1,4 @@
+
 #ifndef UTILS_PAQUETE_H_
 #define UTILS_PAQUETE_H_
 
@@ -12,33 +13,32 @@ typedef enum {
     PAQUETE_DESCONEXION,
     HANDSHAKE_OK,
 
-    // Planificador <-> Core
     EJECUTAR_JOB,
     DEVOLVER_JOB,
     INTERRUPCION,
     INIT_JOB,
     RESPUESTA_SYSCALL,
+    SOLICITAR_ALLOC,
+    SOLICITAR_FREE,
 
-    // Planificador <-> Placa
     CREAR_JOB,
     FINALIZAR_JOB,
+    CARGAR_PAGINA,
+    ASIGNAR_ESPACIO,
+    LIBERAR_ESPACIO,
 
-    // Core <-> Placa
     FETCH_INSTRUCCION,
     INSTRUCCION,
+    OBTENER_MARCO,
 
-    // Respuestas genericas
+    LEER_DATOS,
+    ESCRIBIR_DATOS,
+    DESLOCKEAR_PAGINAS,
+
     RESPUESTA_OK,
     RESPUESTA_ERROR,
-
-    ALLOC,
-    FREE,
-    RESPUESTA_ALLOC,
-    CARGAR_PAGINA,
-    LEER_MEMORIA,
-    ESCRIBIR_MEMORIA,
-    DATOS,
-    DESLOCKEAR_PAGINAS
+    RESPUESTA_PAGE_FAULT,
+    RESPUESTA_SIN_ESPACIO
 } op_code;
 
 typedef struct {
@@ -46,22 +46,13 @@ typedef struct {
     t_buffer* buffer;
 } t_paquete;
 
-// Crea un paquete vacío con el código de operación indicado.
 t_paquete* paquete_create(op_code codigo);
-
 void agregar_a_paquete(t_paquete* paquete, void* valor, int tamanio);
-// Envía el paquete completo (código de operación + buffer) por el socket.
 int enviar_paquete(t_paquete* paquete, int socket_cliente);
-// Libera toda la memoria asociada a un paquete.
 void paquete_destroy(t_paquete* paquete);
-// Atajo para mandar un único string sin tener que armar el paquete a mano.
-// Útil para pruebas de conexión (Check 1).
 void enviar_mensaje(char* mensaje, int socket_cliente, op_code codigo);
-
 op_code recibir_operacion(int socket_cliente);
-
 void* recibir_buffer(int* size, int socket_cliente);
-// Atajo para leer un paquete armado con enviar_mensaje().
 char* recibir_mensaje(int socket_cliente);
 t_paquete* recibir_paquete(int);
 

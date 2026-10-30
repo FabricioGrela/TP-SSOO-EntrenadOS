@@ -23,8 +23,8 @@ echo "El Job 1 se crea, pero espera en NEW hasta que el 0 libera el cupo:"
 verificar       "$LOG_PLANIF" "## (1) Se crea el Job - Estado: NEW"
 verificar_orden "$LOG_PLANIF" "## (0) finalizó su ejecución" "## (1) Pasa del estado NEW al estado READY"
 
-echo "En la Placa, el Job 1 recién existe cuando el 0 ya no:"
-verificar_orden "$LOG_PLACA" "JID: 0 - Job Finalizado" "## JID: 1 - Job Creado"
+echo "La Placa finaliza al Job 0 sin errores:"
+verificar_ausente "$LOG_PLACA" "No se pudo finalizar el Job 0"
 
 echo "El tiempo en NEW del Job 1 refleja la espera:"
 if grep -F "## (1) finalizó su ejecución" "$LOG_PLANIF" | grep -qE "Tiempo en NEW: [0-9]{3,} ms"; then

@@ -49,8 +49,7 @@ typedef enum {
 
 /* Crea y formatea el volumen si no existe; si existe, valida el superbloque.
  * Devuelve 0 si salió bien y -1 si hubo un error (ya logueado). */
-int fs_inicializar(const char* path_storage, int cant_bloques, int tam_bloque,
-                   int bloques_directorio, int retardo_acceso_bloque, t_log* logger);
+int fs_inicializar(t_config_storage storageConfig, t_log* logger);
 
 void fs_destruir(void);
 

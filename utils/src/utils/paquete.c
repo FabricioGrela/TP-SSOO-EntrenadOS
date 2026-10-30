@@ -122,3 +122,35 @@ char* recibir_mensaje(int socket_cliente) {
     free(buffer);
     return mensaje;
 }
+
+void enviar_pedido_lectura(int fd, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio) {
+    t_paquete* paquete = paquete_create(LEER_MEMORIA);
+    paquete->buffer = buffer_create(3 * sizeof(uint32_t));
+    buffer_add_uint32(paquete->buffer, jid);
+    buffer_add_uint32(paquete->buffer, direccion_fisica);
+    buffer_add_uint32(paquete->buffer, tamanio);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+void leer_pedido_lectura(t_paquete* paquete, uint32_t* jid, uint32_t* direccion_fisica, uint32_t* tamanio) {
+    *jid              = buffer_read_uint32(paquete->buffer);
+    *direccion_fisica = buffer_read_uint32(paquete->buffer);
+    *tamanio          = buffer_read_uint32(paquete->buffer);
+}
+
+void enviar_datos(int fd, void* datos, uint32_t tamanio) {
+    t_paquete* paquete = paquete_create(DATOS);
+    paquete->buffer = buffer_create(sizeof(uint32_t) + tamanio);
+    buffer_add_uint32(paquete->buffer, tamanio);
+    buffer_add(paquete->buffer, datos, tamanio);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+void* leer_datos(t_paquete* paquete, uint32_t* tamanio) {
+    *tamanio = buffer_read_uint32(paquete->buffer);
+    void* datos = malloc(*tamanio);
+    buffer_read(paquete->buffer, datos, *tamanio);
+    return datos;
+}

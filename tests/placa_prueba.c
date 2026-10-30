@@ -113,6 +113,35 @@ int main(int argc, char* argv[]) {
                 enviar_respuesta(fd, true);
                 break;
             }
+                        case ESCRIBIR_MEMORIA: {
+                uint32_t jid, direccion_fisica, tamanio;
+                unsigned char* datos = leer_escribir_memoria(paquete, &jid, &direccion_fisica, &tamanio);
+
+                char* hexa = malloc(tamanio * 2 + 1);
+                for (uint32_t i = 0; i < tamanio; i++) {
+                    sprintf(hexa + i * 2, "%02x", datos[i]);
+                }
+                log_info(logger, "JID: %u - Escritura en %u de %u bytes: %s", jid, direccion_fisica, tamanio, hexa);
+
+                free(hexa);
+                free(datos);
+                enviar_respuesta(fd, true);
+                break;
+            }
+                        case LEER_MEMORIA: {
+                uint32_t jid, direccion_fisica, tamanio;
+                leer_pedido_lectura(paquete, &jid, &direccion_fisica, &tamanio);
+
+                unsigned char* datos = malloc(tamanio);
+                for (uint32_t i = 0; i < tamanio; i++) {
+                    datos[i] = (direccion_fisica + i) & 0xFF;
+                }
+                log_info(logger, "JID: %u - Lectura en %u de %u bytes", jid, direccion_fisica, tamanio);
+
+                enviar_datos(fd, datos, tamanio);
+                free(datos);
+                break;
+            }
             default:
                 log_warning(logger, "Mensaje inesperado - Opcode: %d", paquete->codigo_operacion);
         }

@@ -8,6 +8,7 @@
 #include <utils/mensajes.h>
 #include "include/cores.h"
 #include "include/colas.h"
+#include "include/placa.h"
 
 static t_list* cores;
 static pthread_mutex_t mutex_cores = PTHREAD_MUTEX_INITIALIZER;
@@ -15,7 +16,7 @@ static sem_t sem_cores_libres;
 
 static bool es_rr;
 static int quantum_ms;
-static uint32_t generacion_global = 0;   // protegida por mutex_cores
+static uint32_t generacion_global = 0;
 
 typedef struct {
     uint32_t jid;
@@ -41,7 +42,7 @@ t_core* core_registrar(int fd) {
     list_add(cores, core);
     pthread_mutex_unlock(&mutex_cores);
 
-    sem_post(&sem_cores_libres);   // hay un Core libre más
+    sem_post(&sem_cores_libres);
     return core;
 }
 
@@ -64,7 +65,7 @@ void core_asignar_job(t_core* core, t_job* job) {
     pthread_mutex_lock(&mutex_cores);
     core->job_actual = job;
     generacion_global++;
-    core->generacion = generacion_global;   // nueva ráfaga, número único
+    core->generacion = generacion_global;
     pthread_mutex_unlock(&mutex_cores);
 
     sem_post(&core->sem_job_asignado);
@@ -78,15 +79,12 @@ void core_liberar(t_core* core) {
     sem_post(&sem_cores_libres);
 }
 
-// ---------------- Quantum ----------------
-
 static void* hilo_quantum(void* arg) {
     t_quantum_arg datos = *(t_quantum_arg*) arg;
     free(arg);
 
     usleep(quantum_ms * 1000);
 
-    // Al despertar, no se confía en nada: se busca si esa ráfaga sigue viva
     pthread_mutex_lock(&mutex_cores);
     for (int i = 0; i < list_size(cores); i++) {
         t_core* core = list_get(cores, i);
@@ -117,8 +115,6 @@ void core_lanzar_quantum(uint32_t jid, uint32_t generacion) {
     pthread_detach(hilo);
 }
 
-// ---------------- Desconexión ----------------
-
 void core_desconectar(t_core* core) {
     pthread_mutex_lock(&mutex_cores);
     list_remove_element(cores, core);
@@ -126,10 +122,10 @@ void core_desconectar(t_core* core) {
     pthread_mutex_unlock(&mutex_cores);
 
     if (job != NULL) {
+        placa_deslockear_paginas(job->jid);
         job_cambiar_estado(job, READY);
-        // TODO check 3: pedirle a la Placa el deslockeo de las páginas del Job
     } else {
-        sem_trywait(&sem_cores_libres);   // estaba libre: descontar su lugar
+        sem_trywait(&sem_cores_libres);
     }
 
     close(core->fd);

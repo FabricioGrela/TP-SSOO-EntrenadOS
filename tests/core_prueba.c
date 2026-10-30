@@ -137,13 +137,28 @@ static void devolver_report(int fd, uint32_t jid, t_contexto* ctx, uint32_t base
     log_info(logger, "Job %u devuelto por REPORT con PC = %u", jid, ctx->PC);
 }
 
-static bool pedir_servicio(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
-    if (strcmp(escenario, "servicios") != 0) return false;
+static void devolver_label(int fd, uint32_t jid, t_contexto* ctx, uint32_t base, t_log* logger) {
+    t_list* tramos = list_create();
+    agregar_tramo(tramos, base, 4);
+    agregar_tramo(tramos, base + 100, 4);
+    enviar_devolucion_memoria(fd, jid, ctx, SYSCALL_LABEL, 8, tramos);
+    list_destroy_and_destroy_elements(tramos, free);
+    log_info(logger, "Job %u devuelto por LABEL con PC = %u", jid, ctx->PC);
+}
 
-    if (jid == 0 && ctx->PC == 7) { devolver_load_batch(fd, jid, ctx, 100, logger); return true; }
-    if (jid == 0 && ctx->PC == 9) { devolver_report(fd, jid, ctx, 300, logger);     return true; }
-    if (jid == 1 && ctx->PC == 6) { devolver_load_batch(fd, jid, ctx, 400, logger); return true; }
-    if (jid == 1 && ctx->PC == 8) { devolver_report(fd, jid, ctx, 600, logger);     return true; }
+static bool pedir_servicio(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
+    if (strcmp(escenario, "servicios") == 0) {
+        if (jid == 0 && ctx->PC == 7) { devolver_load_batch(fd, jid, ctx, 100, logger); return true; }
+        if (jid == 0 && ctx->PC == 9) { devolver_report(fd, jid, ctx, 300, logger);     return true; }
+        if (jid == 1 && ctx->PC == 6) { devolver_load_batch(fd, jid, ctx, 400, logger); return true; }
+        if (jid == 1 && ctx->PC == 8) { devolver_report(fd, jid, ctx, 600, logger);     return true; }
+    }
+
+    if (strcmp(escenario, "labeler") == 0) {
+        if (jid == 0 && ctx->PC == 7) { devolver_label(fd, jid, ctx, 700, logger); return true; }
+        if (jid == 1 && ctx->PC == 6) { devolver_label(fd, jid, ctx, 900, logger); return true; }
+    }
+
     return false;
 }
 

@@ -88,5 +88,10 @@ void enviar_instruccion(int fd, char* instruccion);
 char* leer_instruccion(t_paquete* paquete);
 
 void enviar_respuesta(int fd, bool ok);
-
+void enviar_escribir_memoria(int fd, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio, void* datos);
+void* leer_escribir_memoria(t_paquete* paquete, uint32_t* jid, uint32_t* direccion_fisica, uint32_t* tamanio);
+void enviar_pedido_lectura(int fd, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio);
+void leer_pedido_lectura(t_paquete* paquete, uint32_t* jid, uint32_t* direccion_fisica, uint32_t* tamanio);
+void enviar_datos(int fd, void* datos, uint32_t tamanio);
+void* leer_datos(t_paquete* paquete, uint32_t* tamanio);
 #endif

@@ -15,8 +15,9 @@ gcc -Wall tests/placa_prueba.c utils/src/utils/*.c -Iutils/src -lcommons -lpthre
 limpiar_logs
 rm -f "$LOG_CORE_PRUEBA" "$LOG_PLACA_PRUEBA"
 
-CONFIG=$(crear_config_planificador "ALGORITMO_PLANIFICACION=FIFO")
-
+DATOS="$TMP_DIR/datos"
+mkdir -p "$DATOS" && head -c 64 /dev/zero > "$DATOS/datos.bin"
+CONFIG=$(crear_config_planificador "ALGORITMO_PLANIFICACION=FIFO" "PATH_DATOS=$DATOS" "PATH_REPORTES=$TMP_DIR/reportes.txt")
 echo "Levantando módulos..."
 levantar storage      ./bin/storage storage.config
 levantar .            ./tests/placa_prueba 8081

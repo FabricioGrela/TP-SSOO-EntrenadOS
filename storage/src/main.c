@@ -14,20 +14,10 @@
 #include <utils/conexion.h>
 
 #include "filesystem.h"
-#include "consola.h"
+#include "comandos.h"
 
 #define MAX_WRITE_BYTES 20
 
-typedef struct {
-    char* puerto_escucha;
-    char* log_level;
-    char* path_storage;
-    int cant_bloques;
-    int tam_bloque;
-    int bloques_directorio;
-    int retardo_acceso_bloque;
-    int retardo_commit;
-} t_config_storage;
 
 t_log* logger;
 t_config* config_storage;

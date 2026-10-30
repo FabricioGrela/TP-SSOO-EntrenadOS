@@ -323,7 +323,7 @@ static int validar_superbloque_existente(void) {
 int fs_inicializar(t_config_storage storageConfig, t_log* logger) {
     fs.logger = logger;
     fs.retardo_ms = storageConfig.retardo_acceso_bloque;
-    path_storage = storageConfig.path_storage;
+    char* path_storage = storageConfig.path_storage;
 
     if (storageConfig.cant_bloques <= 0 || storageConfig.bloques_directorio <= 0 || storageConfig.cant_bloques >= FAT_RESERVADO) {
         log_error(logger, "CANT_BLOQUES o BLOQUES_DIRECTORIO inválidos");
@@ -334,13 +334,13 @@ int fs_inicializar(t_config_storage storageConfig, t_log* logger) {
     fs.cant_bloques = storageConfig.cant_bloques;
     fs.bloques_directorio = storageConfig.bloques_directorio;
 
-    fs.inicio_datos = fs.inicio_dir + fs.bloques_directorio;
     fs.fat_entradas_por_bloque = fs.tam_bloque / sizeof(uint32_t);
     fs.dir_entradas_por_bloque = fs.tam_bloque / sizeof(t_entrada_dir);
     fs.bloques_fat = (fs.cant_bloques + fs.fat_entradas_por_bloque - 1) / fs.fat_entradas_por_bloque;
     fs.tam_volumen = (size_t)fs.cant_bloques * fs.tam_bloque;
     fs.inicio_fat = 1;
     fs.inicio_dir = fs.inicio_fat + fs.bloques_fat;
+    fs.inicio_datos = fs.inicio_dir + fs.bloques_directorio;
 
     if (fs.cant_bloques <= fs.inicio_datos) {
         log_error(logger, "CANT_BLOQUES (%u) no alcanza: superbloque + FAT (%u) + directorio (%u) "
@@ -413,6 +413,7 @@ t_resultado_fs fs_guardar(const char* nombre, const void* datos, uint32_t tamani
     uint32_t n_previos = 0;
     uint32_t necesarios = bloques_necesarios(tamanio);
     uint32_t reutilizables, a_pedir, i;
+    uint32_t cursor = fs.inicio_datos;
     int libre = -1, idx;
     t_entrada_dir entrada, nueva;
  

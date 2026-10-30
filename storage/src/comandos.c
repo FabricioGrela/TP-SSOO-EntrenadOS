@@ -7,7 +7,7 @@
 #include <readline/readline.h>
 #include <readline/history.h>
 
-#include "consola.h"
+#include "comandos.h"
 #include "filesystem.h"
 
 #define MAX_WRITE_BYTES 20

@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <commons/log.h>
+#include "config_storage.h"
 
 /* ---- Constantes del formato FAT32_TRAIN ---------------------------------- */
 

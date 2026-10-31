@@ -282,7 +282,7 @@ void leer_cargar_pagina(t_paquete* paquete, uint32_t* jid, uint32_t* nro_pagina)
 }
 
 void enviar_alloc(int fd, uint32_t jid, uint32_t tamanio) {
-    t_paquete* paquete = paquete_create(ALLOC);
+    t_paquete* paquete = paquete_create(ASIGNAR_ESPACIO);
     paquete->buffer = buffer_create(sizeof(uint32_t) + sizeof(uint32_t));
     buffer_add_uint32(paquete->buffer, jid);
     buffer_add_uint32(paquete->buffer, tamanio);
@@ -296,7 +296,7 @@ void leer_alloc(t_paquete* paquete, uint32_t* jid, uint32_t* tamanio) {
 }
 
 void enviar_respuesta_alloc(int fd, uint32_t direccion_logica) {
-    t_paquete* paquete = paquete_create(RESPUESTA_ALLOC);
+    t_paquete* paquete = paquete_create(RESPUESTA_OK);
     paquete->buffer = buffer_create(sizeof(uint32_t));
     buffer_add_uint32(paquete->buffer, direccion_logica);
     enviar_paquete(paquete, fd);
@@ -308,7 +308,7 @@ uint32_t leer_respuesta_alloc(t_paquete* paquete) {
 }
 
 void enviar_free(int fd, uint32_t jid, uint32_t direccion_logica) {
-    t_paquete* paquete = paquete_create(FREE);
+    t_paquete* paquete = paquete_create(LIBERAR_ESPACIO);
     paquete->buffer = buffer_create(sizeof(uint32_t) + sizeof(uint32_t));
     buffer_add_uint32(paquete->buffer, jid);
     buffer_add_uint32(paquete->buffer, direccion_logica);
@@ -368,7 +368,7 @@ void enviar_respuesta(int fd, bool ok) {
 }
 
 void enviar_escribir_memoria(int fd, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio, void* datos) {
-    t_paquete* paquete = paquete_create(ESCRIBIR_MEMORIA);
+    t_paquete* paquete = paquete_create(ESCRIBIR_DATOS);
     paquete->buffer = buffer_create(3 * sizeof(uint32_t) + tamanio);
     buffer_add_uint32(paquete->buffer, jid);
     buffer_add_uint32(paquete->buffer, direccion_fisica);

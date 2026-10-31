@@ -92,7 +92,7 @@ static void atender_alloc(t_core* core, t_job* job, t_paquete* paquete, t_log* l
 
     pthread_mutex_lock(&core->mutex_envio);
     if (ok) {
-        enviar_respuesta_alloc(core->fd, direccion_logica);
+        enviar_respuesta_syscall_valor(core->fd, direccion_logica);
     } else {
         enviar_respuesta(core->fd, false);
     }
@@ -128,10 +128,10 @@ static t_paquete* esperar_devolucion(t_core* core, t_job* job, t_log* logger) {
             case INIT_JOB:
                 atender_init_job(core, job, paquete, logger);
                 break;
-            case ALLOC:
+            case SOLICITAR_ALLOC:
                 atender_alloc(core, job, paquete, logger);
                 break;
-            case FREE:
+            case SOLICITAR_FREE:
                 atender_free(core, job, paquete, logger);
                 break;
             default:

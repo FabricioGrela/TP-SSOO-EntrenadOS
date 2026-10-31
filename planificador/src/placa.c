@@ -85,7 +85,7 @@ bool placa_alloc(uint32_t jid, uint32_t tamanio, uint32_t* direccion_logica) {
         return false;
     }
 
-    bool ok = respuesta->codigo_operacion == RESPUESTA_ALLOC;
+    bool ok = respuesta->codigo_operacion == RESPUESTA_OK;
     if (ok) {
         *direccion_logica = leer_respuesta_alloc(respuesta);
     } else {
@@ -96,6 +96,7 @@ bool placa_alloc(uint32_t jid, uint32_t tamanio, uint32_t* direccion_logica) {
     return ok;
 }
 bool placa_deslockear_paginas(uint32_t jid) {
+    log_info(logger, "## (%u) - Deslockeo de páginas", jid);
     pthread_mutex_lock(&mutex_placa);
     enviar_deslockear_paginas(fd_placa, jid);
     t_paquete* respuesta = recibir_paquete(fd_placa);
@@ -130,7 +131,7 @@ bool placa_leer_memoria(uint32_t jid, uint32_t direccion_fisica, uint32_t tamani
         return false;
     }
 
-    if (respuesta->codigo_operacion != DATOS) {
+    if (respuesta->codigo_operacion != RESPUESTA_OK) {
         log_error(logger, "La Placa no pudo leer %u bytes de la dirección física %u del Job %u",
                   tamanio, direccion_fisica, jid);
         paquete_destroy(respuesta);

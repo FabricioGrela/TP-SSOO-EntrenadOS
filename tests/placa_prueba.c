@@ -85,7 +85,7 @@ int main(int argc, char* argv[]) {
                 break;
             }
 
-            case ALLOC: {
+            case ASIGNAR_ESPACIO: {
                 uint32_t jid, tamanio;
                 leer_alloc(paquete, &jid, &tamanio);
 
@@ -100,7 +100,7 @@ int main(int argc, char* argv[]) {
                 break;
             }
 
-            case FREE: {
+            case LIBERAR_ESPACIO: {
                 uint32_t jid, direccion_logica;
                 leer_free(paquete, &jid, &direccion_logica);
                 log_info(logger, "JID: %u - FREE de la dirección %u", jid, direccion_logica);
@@ -113,7 +113,7 @@ int main(int argc, char* argv[]) {
                 enviar_respuesta(fd, true);
                 break;
             }
-                        case ESCRIBIR_MEMORIA: {
+                        case ESCRIBIR_DATOS: {
                 uint32_t jid, direccion_fisica, tamanio;
                 unsigned char* datos = leer_escribir_memoria(paquete, &jid, &direccion_fisica, &tamanio);
 
@@ -128,7 +128,7 @@ int main(int argc, char* argv[]) {
                 enviar_respuesta(fd, true);
                 break;
             }
-                        case LEER_MEMORIA: {
+                        case LEER_DATOS: {
                 uint32_t jid, direccion_fisica, tamanio;
                 leer_pedido_lectura(paquete, &jid, &direccion_fisica, &tamanio);
 

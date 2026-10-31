@@ -21,18 +21,28 @@ typedef enum {
     SYSCALL_REPORT
 } t_syscall_id;
 
+// Un tramo de memoria física: lo que ocupa un rango lógico dentro de UNA página.
+// El union permite usar los dos nombres de campo que existían:
+// "dir_fisica" (Core) y "direccion_fisica" (Planificador). Son el mismo campo.
+typedef struct {
+    union {
+        uint32_t dir_fisica;
+        uint32_t direccion_fisica;
+    };
+    uint32_t tamanio;
+} t_tramo;
+
 typedef struct {
     uint32_t jid;
     t_contexto contexto;
     t_motivo motivo;
     t_syscall_id syscall;
-    uint32_t nro_pagina;
+    // "nro_pagina" (Planificador) y "pagina" (Core) son el mismo campo.
+    union {
+        uint32_t nro_pagina;
+        uint32_t pagina;       // solo si motivo == MOTIVO_PAGE_FAULT
+    };
 } t_devolucion;
-
-typedef struct {
-    uint32_t direccion_fisica;
-    uint32_t tamanio;
-} t_tramo;
 
 void enviar_dispatch(int fd, uint32_t jid, t_contexto* ctx);
 void leer_dispatch(t_paquete* paquete, uint32_t* jid, t_contexto* ctx);
@@ -41,13 +51,15 @@ void enviar_interrupcion(int fd, uint32_t jid);
 uint32_t leer_interrupcion(t_paquete* paquete);
 
 void enviar_respuesta_syscall(int fd);
+void enviar_respuesta_syscall_valor(int fd, uint32_t valor);   // ALLOC: dir. lógica
 
 void enviar_devolucion_interrupcion(int fd, uint32_t jid, t_contexto* ctx);
-t_paquete* crear_devolucion_syscall(uint32_t jid, t_contexto* ctx, t_syscall_id syscall, uint32_t tam_parametros);
 void enviar_devolucion_page_fault(int fd, uint32_t jid, t_contexto* ctx, uint32_t nro_pagina);
+t_paquete* crear_devolucion_syscall(uint32_t jid, t_contexto* ctx, t_syscall_id syscall, uint32_t tam_parametros);
 void enviar_devolucion_error(int fd, uint32_t jid, t_contexto* ctx);
 t_devolucion leer_devolucion(t_paquete* paquete);
 
+// Tramos como lista de t_tramo* (lo usa el Planificador)
 uint32_t tamanio_serializado_tramos(t_list* tramos);
 void buffer_add_tramos(t_buffer* buffer, t_list* tramos);
 t_list* buffer_read_tramos(t_buffer* buffer);
@@ -60,6 +72,23 @@ void leer_parametros_memoria(t_buffer* buffer, uint32_t* tamanio, t_list** tramo
 void enviar_init_job(int fd, uint32_t jid, char* nombre_archivo);
 char* leer_init_job(t_paquete* paquete, uint32_t* jid);
 
+// ---------------- Core -> Planificador: ALLOC / FREE ----------------
+// (op_codes SOLICITAR_ALLOC / SOLICITAR_FREE)
+void enviar_solicitar_alloc(int fd, uint32_t jid, uint32_t tamanio);
+void leer_solicitar_alloc(t_paquete* paquete, uint32_t* jid, uint32_t* tamanio);
+void enviar_solicitar_free(int fd, uint32_t jid, uint32_t dir_logica);
+void leer_solicitar_free(t_paquete* paquete, uint32_t* jid, uint32_t* dir_logica);
+
+// Parámetros de las syscalls que operan sobre memoria, a continuación del
+// t_syscall_id en DEVOLVER_JOB: [nombre (solo LOAD_BATCH)] [tamanio total]
+// [cant tramos] [cant x (dir_fisica, tamanio)]
+// Versión con arreglo (la usa el Core). El formato en el cable es el mismo
+// que el de la versión con lista de arriba.
+uint32_t tam_parametros_tramos(uint32_t cant);
+void buffer_add_tramos_array(t_buffer* buffer, uint32_t tamanio_total, t_tramo* tramos, uint32_t cant);
+t_tramo* buffer_read_tramos_array(t_buffer* buffer, uint32_t* tamanio_total, uint32_t* cant);   // free() del resultado
+
+// ---------------- Planificador -> Placa ----------------
 void enviar_crear_job(int fd, uint32_t jid, char* nombre_archivo);
 char* leer_crear_job(t_paquete* paquete, uint32_t* jid);
 
@@ -94,4 +123,5 @@ void enviar_pedido_lectura(int fd, uint32_t jid, uint32_t direccion_fisica, uint
 void leer_pedido_lectura(t_paquete* paquete, uint32_t* jid, uint32_t* direccion_fisica, uint32_t* tamanio);
 void enviar_datos(int fd, void* datos, uint32_t tamanio);
 void* leer_datos(t_paquete* paquete, uint32_t* tamanio);
+
 #endif

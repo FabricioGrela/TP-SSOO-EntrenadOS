@@ -16,7 +16,10 @@ typedef enum {
     SYSCALL_EXIT,
     SYSCALL_LOAD_BATCH,
     SYSCALL_LABEL,
-    SYSCALL_REPORT
+    SYSCALL_REPORT,
+    SYSCALL_SAVE_CHECKPOINT,
+    SYSCALL_LOAD_CHECKPOINT,
+    SYSCALL_DELETE_CHECKPOINT
 } t_syscall_id;
 
 typedef struct {
@@ -100,5 +103,18 @@ void enviar_respuesta_ok_valor(int fd, uint32_t valor);
 uint32_t leer_respuesta_valor(t_paquete* paquete);
 void enviar_respuesta_ok_datos(int fd, void* datos, uint32_t tamanio);
 void* leer_respuesta_datos(t_paquete* paquete, uint32_t* tamanio);
+
+void enviar_devolucion_checkpoint(int fd, uint32_t jid, t_contexto* ctx, t_syscall_id syscall,
+                                  char* nombre, uint32_t tamanio, t_tramo* tramos, uint32_t cant);
+void enviar_devolucion_delete_checkpoint(int fd, uint32_t jid, t_contexto* ctx, char* nombre);
+char* leer_parametros_checkpoint(t_buffer* buffer, uint32_t* tamanio, t_tramo** tramos, uint32_t* cant);
+char* leer_parametros_delete_checkpoint(t_buffer* buffer);
+
+void enviar_guardar_checkpoint(int fd, char* nombre, uint32_t tamanio, void* datos);
+void* leer_guardar_checkpoint(t_paquete* paquete, char** nombre, uint32_t* tamanio);
+void enviar_cargar_checkpoint(int fd, char* nombre, uint32_t tamanio);
+char* leer_cargar_checkpoint(t_paquete* paquete, uint32_t* tamanio);
+void enviar_eliminar_checkpoint(int fd, char* nombre);
+char* leer_eliminar_checkpoint(t_paquete* paquete);
 
 #endif

@@ -136,6 +136,18 @@ static void devolver_label(int fd, uint32_t jid, t_contexto* ctx, uint32_t base,
     log_info(logger, "Job %u devuelto por LABEL con PC = %u", jid, ctx->PC);
 }
 
+static void devolver_checkpoint(int fd, uint32_t jid, t_contexto* ctx, t_syscall_id syscall,
+                                char* nombre, uint32_t base, uint32_t tamanio, t_log* logger) {
+    t_tramo tramos[1] = { { base, tamanio } };
+    enviar_devolucion_checkpoint(fd, jid, ctx, syscall, nombre, tamanio, tramos, 1);
+    log_info(logger, "Job %u devuelto por checkpoint %s con PC = %u", jid, nombre, ctx->PC);
+}
+
+static void devolver_delete(int fd, uint32_t jid, t_contexto* ctx, char* nombre, t_log* logger) {
+    enviar_devolucion_delete_checkpoint(fd, jid, ctx, nombre);
+    log_info(logger, "Job %u devuelto por DELETE_CHECKPOINT %s con PC = %u", jid, nombre, ctx->PC);
+}
+
 static bool pedir_servicio(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
     if (strcmp(escenario, "servicios") == 0) {
         if (jid == 0 && ctx->PC == 7) { devolver_load_batch(fd, jid, ctx, 100, logger); return true; }
@@ -147,6 +159,25 @@ static bool pedir_servicio(int fd, uint32_t jid, t_contexto* ctx, t_log* logger)
     if (strcmp(escenario, "labeler") == 0) {
         if (jid == 0 && ctx->PC == 7) { devolver_label(fd, jid, ctx, 700, logger); return true; }
         if (jid == 1 && ctx->PC == 6) { devolver_label(fd, jid, ctx, 900, logger); return true; }
+    }
+
+    if (strcmp(escenario, "checkpoints") == 0) {
+        if (jid == 0 && ctx->PC == 7) {
+            devolver_checkpoint(fd, jid, ctx, SYSCALL_SAVE_CHECKPOINT, "modelo7", 300, 16, logger);
+            return true;
+        }
+        if (jid == 0 && ctx->PC == 9) {
+            devolver_checkpoint(fd, jid, ctx, SYSCALL_LOAD_CHECKPOINT, "modelo7", 800, 16, logger);
+            return true;
+        }
+        if (jid == 0 && ctx->PC == 11) {
+            devolver_delete(fd, jid, ctx, "modelo7", logger);
+            return true;
+        }
+        if (jid == 1 && ctx->PC == 6) {
+            devolver_checkpoint(fd, jid, ctx, SYSCALL_LOAD_CHECKPOINT, "ckpt_inexistente", 900, 8, logger);
+            return true;
+        }
     }
 
     return false;

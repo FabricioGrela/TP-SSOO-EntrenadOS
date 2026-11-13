@@ -8,6 +8,7 @@
 #include "include/colas.h"
 #include "include/largo_plazo.h"
 #include "include/placa.h"
+#include "include/tramos.h"
 
 extern t_log* logger;
 
@@ -30,57 +31,6 @@ static t_servicio servicio_logger;
 static int retardo_loader_ms;
 static char* path_datos;
 static char* path_reportes;
-
-static bool tramos_suman(t_pedido_servicio* pedido) {
-    uint32_t suma = 0;
-    for (uint32_t i = 0; i < pedido->cant_tramos; i++) {
-        suma += pedido->tramos[i].tamanio;
-    }
-    if (suma != pedido->tamanio) {
-        log_error(logger, "Los tramos del Job %u suman %u bytes y se pidieron %u",
-                  pedido->job->jid, suma, pedido->tamanio);
-        return false;
-    }
-    return true;
-}
-
-static bool escribir_tramos(t_pedido_servicio* pedido, void* datos) {
-    if (!tramos_suman(pedido)) return false;
-
-    uint32_t desplazamiento = 0;
-    for (uint32_t i = 0; i < pedido->cant_tramos; i++) {
-        t_tramo* tramo = &pedido->tramos[i];
-
-        log_info(logger, "## (%u) - Escritura - Dirección Física: %u - Tamaño: %u",
-                 pedido->job->jid, tramo->dir_fisica, tramo->tamanio);
-
-        if (!placa_escribir_memoria(pedido->job->jid, tramo->dir_fisica, tramo->tamanio,
-                                    (char*) datos + desplazamiento)) {
-            return false;
-        }
-        desplazamiento += tramo->tamanio;
-    }
-    return true;
-}
-
-static bool leer_tramos(t_pedido_servicio* pedido, void* datos) {
-    if (!tramos_suman(pedido)) return false;
-
-    uint32_t desplazamiento = 0;
-    for (uint32_t i = 0; i < pedido->cant_tramos; i++) {
-        t_tramo* tramo = &pedido->tramos[i];
-
-        log_info(logger, "## (%u) - Lectura - Dirección Física: %u - Tamaño: %u",
-                 pedido->job->jid, tramo->dir_fisica, tramo->tamanio);
-
-        if (!placa_leer_memoria(pedido->job->jid, tramo->dir_fisica, tramo->tamanio,
-                                (char*) datos + desplazamiento)) {
-            return false;
-        }
-        desplazamiento += tramo->tamanio;
-    }
-    return true;
-}
 
 static bool ejecutar_loader(t_pedido_servicio* pedido) {
     size_t largo_ruta = strlen(path_datos) + strlen(pedido->archivo) + 2;
@@ -108,7 +58,7 @@ static bool ejecutar_loader(t_pedido_servicio* pedido) {
 
     usleep(retardo_loader_ms * 1000);
 
-    bool ok = escribir_tramos(pedido, datos);
+    bool ok = tramos_escribir(pedido->job, pedido->tramos, pedido->cant_tramos, pedido->tamanio, datos);
     free(datos);
     return ok;
 }
@@ -147,14 +97,14 @@ static bool ejecutar_labeler(t_pedido_servicio* pedido) {
         return false;
     }
 
-    bool ok = escribir_tramos(pedido, texto);
+    bool ok = tramos_escribir(pedido->job, pedido->tramos, pedido->cant_tramos, pedido->tamanio, texto);
     free(texto);
     return ok;
 }
 
 static bool ejecutar_logger(t_pedido_servicio* pedido) {
     unsigned char* datos = malloc(pedido->tamanio);
-    if (!leer_tramos(pedido, datos)) {
+    if (!tramos_leer(pedido->job, pedido->tramos, pedido->cant_tramos, pedido->tamanio, datos)) {
         free(datos);
         return false;
     }

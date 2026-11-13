@@ -66,3 +66,4 @@ tests/placa_prueba
 tests/test_check2
 tests/placa_memoria_prueba
 placa/offload.dat
+tests/storage_prueba

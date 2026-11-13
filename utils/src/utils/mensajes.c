@@ -332,3 +332,80 @@ void* leer_respuesta_datos(t_paquete* paquete, uint32_t* tamanio) {
     buffer_read(paquete->buffer, datos, *tamanio);
     return datos;
 }
+void enviar_devolucion_checkpoint(int fd, uint32_t jid, t_contexto* ctx, t_syscall_id syscall,
+                                  char* nombre, uint32_t tamanio, t_tramo* tramos, uint32_t cant) {
+    uint32_t largo_nombre = strlen(nombre) + 1;
+    t_paquete* paquete = crear_devolucion_syscall(jid, ctx, syscall,
+                            sizeof(uint32_t) + largo_nombre + tam_parametros_tramos(cant));
+    buffer_add_string(paquete->buffer, nombre);
+    buffer_add_tramos(paquete->buffer, tamanio, tramos, cant);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+void enviar_devolucion_delete_checkpoint(int fd, uint32_t jid, t_contexto* ctx, char* nombre) {
+    uint32_t largo_nombre = strlen(nombre) + 1;
+    t_paquete* paquete = crear_devolucion_syscall(jid, ctx, SYSCALL_DELETE_CHECKPOINT,
+                            sizeof(uint32_t) + largo_nombre);
+    buffer_add_string(paquete->buffer, nombre);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+char* leer_parametros_checkpoint(t_buffer* buffer, uint32_t* tamanio, t_tramo** tramos, uint32_t* cant) {
+    char* nombre = buffer_read_string(buffer);
+    *tramos = buffer_read_tramos(buffer, tamanio, cant);
+    return nombre;
+}
+
+char* leer_parametros_delete_checkpoint(t_buffer* buffer) {
+    return buffer_read_string(buffer);
+}
+
+void enviar_guardar_checkpoint(int fd, char* nombre, uint32_t tamanio, void* datos) {
+    uint32_t largo_nombre = strlen(nombre) + 1;
+    t_paquete* paquete = paquete_create(GUARDAR_CHECKPOINT);
+    paquete->buffer = buffer_create(sizeof(uint32_t) + largo_nombre + sizeof(uint32_t) + tamanio);
+    buffer_add_string(paquete->buffer, nombre);
+    buffer_add_uint32(paquete->buffer, tamanio);
+    buffer_add(paquete->buffer, datos, tamanio);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+void* leer_guardar_checkpoint(t_paquete* paquete, char** nombre, uint32_t* tamanio) {
+    *nombre  = buffer_read_string(paquete->buffer);
+    *tamanio = buffer_read_uint32(paquete->buffer);
+    void* datos = malloc(*tamanio > 0 ? *tamanio : 1);
+    buffer_read(paquete->buffer, datos, *tamanio);
+    return datos;
+}
+
+void enviar_cargar_checkpoint(int fd, char* nombre, uint32_t tamanio) {
+    uint32_t largo_nombre = strlen(nombre) + 1;
+    t_paquete* paquete = paquete_create(CARGAR_CHECKPOINT);
+    paquete->buffer = buffer_create(sizeof(uint32_t) + largo_nombre + sizeof(uint32_t));
+    buffer_add_string(paquete->buffer, nombre);
+    buffer_add_uint32(paquete->buffer, tamanio);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+char* leer_cargar_checkpoint(t_paquete* paquete, uint32_t* tamanio) {
+    char* nombre = buffer_read_string(paquete->buffer);
+    *tamanio = buffer_read_uint32(paquete->buffer);
+    return nombre;
+}
+
+void enviar_eliminar_checkpoint(int fd, char* nombre) {
+    uint32_t largo_nombre = strlen(nombre) + 1;
+    t_paquete* paquete = paquete_create(ELIMINAR_CHECKPOINT);
+    paquete->buffer = buffer_create(sizeof(uint32_t) + largo_nombre);
+    buffer_add_string(paquete->buffer, nombre);
+    enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+}
+
+char* leer_eliminar_checkpoint(t_paquete* paquete) {
+    return buffer_read_string(paquete->buffer);
+}

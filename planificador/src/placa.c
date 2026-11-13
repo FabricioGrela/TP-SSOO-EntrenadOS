@@ -96,8 +96,9 @@ bool placa_free(uint32_t jid, uint32_t direccion_logica) {
     snprintf(operacion, sizeof(operacion), "liberar la dirección %u del Job %u", direccion_logica, jid);
     return respuesta_ok(respuesta, operacion);
 }
-
 bool placa_deslockear_paginas(uint32_t jid) {
+    log_info(logger, "## (%u) - Deslockeo de páginas", jid);
+
     pthread_mutex_lock(&mutex_placa);
     enviar_deslockear_paginas(fd_placa, jid);
     t_paquete* respuesta = recibir_paquete(fd_placa);

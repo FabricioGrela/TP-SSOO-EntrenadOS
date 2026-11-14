@@ -31,6 +31,7 @@ typedef struct {
     uint32_t       dir_entradas_por_bloque;
 
     int            retardo_ms;
+    int            sync_aplicacion;
     t_log*         logger;
     pthread_mutex_t mutex;              /* protege FAT y directorio */
 } t_fs;
@@ -64,6 +65,9 @@ static void sincronizar(void) {
     fsync(fileno(fs.archivo));
 }
 
+static void sincronizar_aplicacion(void) {
+    if (fs.sync_aplicacion) sincronizar();
+}
 /* ---- Acceso crudo al archivo --------------------------------------------- */
 
 static uint64_t offset_bloque(uint32_t numero) {
@@ -320,9 +324,80 @@ static int validar_superbloque_existente(void) {
     return 0;
 }
 
+
+/* ---- Journaling: aplicar un asiento y recuperación ------------------------ */
+ 
+static void aplicar_asiento(const t_asiento* asiento) {
+    for (uint32_t i = 0; i < asiento->cant; i++) {
+        const t_modificacion* m = &asiento->mods[i];
+ 
+        switch (m->tipo) {
+            case MOD_DIR_OCUPAR: {
+                t_entrada_dir entrada;
+                memset(&entrada, 0, sizeof(entrada));
+                entrada.estado = 1;
+                strncpy(entrada.nombre, m->nombre, FS_NOMBRE_MAX - 1);
+                entrada.tamanio = m->tamanio;
+                entrada.primer_bloque = m->valor;
+                dir_escribir(m->indice, &entrada);
+                break;
+            }
+            case MOD_DIR_LIBERAR: {
+                t_entrada_dir vacia;
+                memset(&vacia, 0, sizeof(vacia));
+                dir_escribir(m->indice, &vacia);
+                break;
+            }
+            case MOD_FAT:
+                fat_escribir(m->indice, m->valor);
+                break;
+            case MOD_WRITE:
+                bloque_escribir(asiento->nombre, m->indice, m->contenido, fs.tam_bloque);
+                break;
+        }
+    }
+ 
+    sincronizar_aplicacion();
+}
+ 
+/* Protege contra un journal dañado: ninguna modificación puede apuntar fuera del volumen */
+static int modificacion_valida(const t_modificacion* m) {
+    switch (m->tipo) {
+        case MOD_DIR_OCUPAR:
+        case MOD_DIR_LIBERAR: return m->indice < fs.bloques_directorio * fs.dir_entradas_por_bloque;
+        case MOD_FAT:         return m->indice < fs.cant_bloques;
+        case MOD_WRITE:       return m->indice >= fs.inicio_datos && m->indice < fs.cant_bloques;
+    }
+    return 0;
+}
+ 
+static void recuperar_journal(void) {
+    uint32_t cantidad = 0;
+    t_asiento** asientos = journal_leer_asientos(&cantidad);
+ 
+    for (uint32_t i = 0; i < cantidad; i++) {
+        t_asiento* asiento = asientos[i];
+ 
+        for (uint32_t j = 0; asiento->valido && j < asiento->cant; j++) {
+            if (!modificacion_valida(&asiento->mods[j])) asiento->valido = false;
+        }
+ 
+        if (asiento->valido && asiento->commit && !asiento->applied) {
+            log_info(fs.logger, "## Recuperación - Asiento: %u - APLICADO", asiento->id);
+            aplicar_asiento(asiento);
+            journal_marcar_applied(asiento);
+        } else {
+            log_info(fs.logger, "## Recuperación - Asiento: %u - DESCARTADO", asiento->id);
+        }
+    }
+ 
+    journal_liberar_asientos(asientos, cantidad);
+}
+
 int fs_inicializar(t_config_storage storageConfig, t_log* logger) {
     fs.logger = logger;
     fs.retardo_ms = storageConfig.retardo_acceso_bloque;
+    fs.sync_aplicacion = storageConfig.sync_aplicacion;
     char* path_storage = storageConfig.path_storage;
 
     if (storageConfig.cant_bloques <= 0 || storageConfig.bloques_directorio <= 0 || storageConfig.cant_bloques >= FAT_RESERVADO) {
@@ -392,10 +467,18 @@ int fs_inicializar(t_config_storage storageConfig, t_log* logger) {
                   fs.cant_bloques, fs.tam_bloque, fs.bloques_fat, fs.bloques_directorio, fs.inicio_datos);
     }
  
+    if (journal_abrir(path_storage, fs.tam_bloque, storageConfig.retardo_commit,
+                      fs.sync_aplicacion, logger, !existe) != 0) {
+        fs_destruir();
+        return -1;
+    }
+    if (existe) recuperar_journal();
+ 
     return 0;
 }
  
 void fs_destruir(void) {
+    journal_cerrar();
     if (fs.archivo != NULL) {
         fflush(fs.archivo);
         fclose(fs.archivo);
@@ -410,12 +493,12 @@ t_resultado_fs fs_guardar(const char* nombre, const void* datos, uint32_t tamani
     t_resultado_fs res = FS_OK;
     uint32_t* previos = NULL;
     uint32_t* bloques = NULL;
+    t_asiento* asiento = NULL;
     uint32_t n_previos = 0;
     uint32_t necesarios = bloques_necesarios(tamanio);
-    uint32_t reutilizables, a_pedir, i;
-    uint32_t cursor = fs.inicio_datos;
+    uint32_t reutilizables, a_pedir, cursor, i, destino;
     int libre = -1, idx;
-    t_entrada_dir entrada, nueva;
+    t_entrada_dir entrada;
  
     pthread_mutex_lock(&fs.mutex);
     log_info(fs.logger, "## Solicitud Guardar Checkpoint: %s", nombre);
@@ -445,55 +528,73 @@ t_resultado_fs fs_guardar(const char* nombre, const void* datos, uint32_t tamani
         previos = malloc((size_t)esperados * sizeof(uint32_t));
         n_previos = cadena_obtener(entrada.primer_bloque, previos, esperados);
     }
- 
-    /* Se verifica que alcance el espacio ANTES de modificar nada */
+
     reutilizables = n_previos < necesarios ? n_previos : necesarios;
     a_pedir = necesarios - reutilizables;
- 
-    bloques = malloc((size_t)necesarios * sizeof(uint32_t));
-    for (i = 0; i < reutilizables; i++) bloques[i] = previos[i];
  
     if (a_pedir > 0 && contar_bloques_libres() < a_pedir) {
         log_info(fs.logger, "## ERROR - Falta de espacio en FAT al intentar guardar: %s", nombre);
         res = FS_ERR_SIN_ESPACIO;
         goto fin;
     }
-
+ 
+    bloques = malloc((size_t)necesarios * sizeof(uint32_t));
+    for (i = 0; i < reutilizables; i++) bloques[i] = previos[i];
+ 
+    cursor = fs.inicio_datos;
     for (i = reutilizables; i < necesarios; i++) {
-        buscar_bloque_libre(&cursor, &bloques[i]);
+        if (!buscar_bloque_libre(&cursor, &bloques[i])) {
+            log_info(fs.logger, "## ERROR - Falta de espacio en FAT al intentar guardar: %s", nombre);
+            res = FS_ERR_SIN_ESPACIO;
+            goto fin;
+        }
     }
  
-    /* 1) FAT: encadenar los bloques y liberar los que sobren de la versión anterior */
+    destino = (uint32_t)(idx >= 0 ? idx : libre);
+    asiento = journal_asiento_nuevo(nombre);
+    if (asiento == NULL) {
+        res = FS_ERR_INTERNO;
+        goto fin;
+    }
+ 
+    journal_agregar_dir_ocupar(asiento, destino, nombre, tamanio, bloques[0]);
+ 
     for (i = 0; i < necesarios; i++) {
-        fat_escribir(bloques[i], (i + 1 < necesarios) ? bloques[i + 1] : FAT_FIN);
+        journal_agregar_fat(asiento, bloques[i], (i + 1 < necesarios) ? bloques[i + 1] : FAT_FIN);
     }
     for (i = necesarios; i < n_previos; i++) {
-        fat_escribir(previos[i], FAT_LIBRE);
+        journal_agregar_fat(asiento, previos[i], FAT_LIBRE);        /* bloques que sobran de la versión anterior */
     }
  
-    /* 2) Bloques de datos */
     for (i = 0; i < necesarios; i++) {
+        uint8_t* contenido = journal_agregar_write(asiento, bloques[i]);    /* viene en ceros: el padding */
+        if (contenido == NULL) {
+            res = FS_ERR_INTERNO;
+            goto fin;
+        }
         uint64_t offset = (uint64_t)i * fs.tam_bloque;
-        uint32_t cantidad = 0;
         if (offset < tamanio) {
             uint64_t resto = tamanio - offset;
-            cantidad = resto < fs.tam_bloque ? (uint32_t)resto : fs.tam_bloque;
+            uint32_t cantidad = resto < fs.tam_bloque ? (uint32_t)resto : fs.tam_bloque;
+            memcpy(contenido, (const uint8_t*)datos + offset, cantidad);
         }
-        bloque_escribir(nombre, bloques[i], cantidad ? (const uint8_t*)datos + offset : NULL, cantidad);
     }
  
-    /* 3) Entrada de directorio */
-    memset(&nueva, 0, sizeof(nueva));
-    nueva.estado = 1;
-    strncpy(nueva.nombre, nombre, FS_NOMBRE_MAX - 1);
-    nueva.tamanio = tamanio;
-    nueva.primer_bloque = bloques[0];
-    dir_escribir((uint32_t)(idx >= 0 ? idx : libre), &nueva);
+    /* Paso 1: el asiento completo queda en el journal, con su marca COMMIT */
+    if (journal_registrar(asiento) != 0) {
+        log_error(fs.logger, "No se pudo escribir el asiento %u en el journal", asiento->id);
+        res = FS_ERR_INTERNO;
+        goto fin;
+    }
  
-    sincronizar();
+    /* Paso 2: recién ahora se modifica el filesystem, y después se marca el asiento como APPLIED */
+    aplicar_asiento(asiento);
+    journal_marcar_applied(asiento);
+ 
     log_info(fs.logger, "## Guardado Checkpoint: %s - Tamaño: %u completada", nombre, tamanio);
  
 fin:
+    journal_asiento_destruir(asiento);
     free(previos);
     free(bloques);
     pthread_mutex_unlock(&fs.mutex);
@@ -555,39 +656,58 @@ t_resultado_fs fs_cargar(const char* nombre, uint8_t** datos, uint32_t* tamanio)
 t_resultado_fs fs_eliminar(const char* nombre) {
     if (!nombre_valido(nombre)) return FS_ERR_NOMBRE_INVALIDO;
  
+    t_resultado_fs res = FS_OK;
+    uint32_t* bloques = NULL;
+    t_asiento* asiento = NULL;
+    t_entrada_dir entrada;
+    uint32_t tamanio, esperados, n_bloques, i;
+    int idx;
+ 
     pthread_mutex_lock(&fs.mutex);
     log_info(fs.logger, "## Solicitud Eliminacion Checkpoint: %s", nombre);
  
-    int idx = dir_buscar(nombre);
+    idx = dir_buscar(nombre);
     if (idx < 0) {
-        pthread_mutex_unlock(&fs.mutex);
-        return FS_ERR_NO_EXISTE;
+        res = FS_ERR_NO_EXISTE;
+        goto fin;
     }
  
-    t_entrada_dir entrada;
     dir_leer_entrada((uint32_t)idx, &entrada);
+    tamanio = entrada.tamanio;
  
-    uint32_t tamanio = entrada.tamanio;
-    uint32_t actual = entrada.primer_bloque;
-    uint32_t cantidad = bloques_necesarios(tamanio);
+    esperados = bloques_necesarios(tamanio);
+    if (esperados > fs.cant_bloques) esperados = fs.cant_bloques; 
+    bloques = malloc((size_t)esperados * sizeof(uint32_t));
+    n_bloques = cadena_obtener(entrada.primer_bloque, bloques, esperados);
  
-    /* Se libera toda la cadena en la FAT */
-    for (uint32_t i = 0; i < cantidad; i++) {
-        uint32_t siguiente = fat_leer(actual);
-        fat_escribir(actual, FAT_LIBRE);
-        if (siguiente == FAT_FIN || siguiente == FAT_LIBRE || siguiente == FAT_RESERVADO) break;
-        actual = siguiente;
+    /* Se arma el asiento: la cadena entera vuelve a libre y la entrada del directorio también */
+    asiento = journal_asiento_nuevo(nombre);
+    if (asiento == NULL) {
+        res = FS_ERR_INTERNO;
+        goto fin;
     }
  
-    /* Y se marca la entrada del directorio como libre (todo en cero) */
-    t_entrada_dir vacia;
-    memset(&vacia, 0, sizeof(vacia));
-    dir_escribir((uint32_t)idx, &vacia);
+    journal_agregar_dir_liberar(asiento, (uint32_t)idx, nombre);
+    for (i = 0; i < n_bloques; i++) {
+        journal_agregar_fat(asiento, bloques[i], FAT_LIBRE);
+    }
  
-    sincronizar();
+    /* Paso 1: journal con COMMIT. Paso 2: aplicar y marcar APPLIED */
+    if (journal_registrar(asiento) != 0) {
+        log_error(fs.logger, "No se pudo escribir el asiento %u en el journal", asiento->id);
+        res = FS_ERR_INTERNO;
+        goto fin;
+    }
+    aplicar_asiento(asiento);
+    journal_marcar_applied(asiento);
+ 
     log_info(fs.logger, "## Eliminacion Checkpoint: %s - Tamaño: %u completada", nombre, tamanio);
+ 
+fin:
+    journal_asiento_destruir(asiento);
+    free(bloques);
     pthread_mutex_unlock(&fs.mutex);
-    return FS_OK;
+    return res;
 }
  
 /* ---- Comandos locales ---------------------------------------------------- */

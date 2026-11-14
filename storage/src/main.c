@@ -61,6 +61,74 @@ char* nombre_modulo(op_code codigo) {
     }
 }
 
+void atender_guardar_checkpoint(t_paquete* paquete, int socket_cliente) {
+
+    char* nombre = NULL;
+    uint32_t tamanio;
+
+    void* datos = leer_guardar_checkpoint(paquete, &nombre, &tamanio);
+
+    t_resultado_fs resultado = fs_guardar(nombre, datos, tamanio);
+
+    if (resultado == FS_OK) {
+        log_info(logger, "Checkpoint guardado correctamente: %s", nombre);
+        enviar_respuesta(socket_cliente, 1);
+    } else {
+        log_error(logger, "Error al guardar checkpoint: %s", nombre);
+        enviar_respuesta(socket_cliente, 0);
+    }
+
+    free(nombre);
+    free(datos);
+}
+
+void atender_cargar_checkpoint(t_paquete* paquete, int socket_cliente) {
+
+    uint32_t tamanio_esperado;
+    uint32_t tamanio_real;
+    char* nombre = leer_cargar_checkpoint(paquete, &tamanio_esperado);
+
+    uint8_t* datos = NULL;
+
+    t_resultado_fs resultado = fs_cargar(nombre, &datos, &tamanio_real);
+
+    if (resultado != FS_OK || tamanio_real != tamanio_esperado) {
+
+        log_error(logger, "Error al cargar checkpoint: %s", nombre);
+        enviar_respuesta(socket_cliente, 0);
+
+    } else {
+
+        log_info(logger, "Checkpoint cargado correctamente: %s", nombre);
+
+        enviar_respuesta_ok_datos(
+            socket_cliente,
+            datos,
+            tamanio_real
+        );
+    }
+
+    free(nombre);
+    free(datos);
+}
+
+void atender_eliminar_checkpoint(t_paquete* paquete, int socket_cliente) {
+
+    char* nombre = leer_eliminar_checkpoint(paquete);
+
+    t_resultado_fs resultado = fs_eliminar(nombre);
+
+    if (resultado == FS_OK) {
+        log_info(logger, "Checkpoint eliminado correctamente: %s", nombre);
+        enviar_respuesta(socket_cliente, 1);
+    } else {
+        log_error(logger, "Error al eliminar checkpoint: %s", nombre);
+        enviar_respuesta(socket_cliente, 0);
+    }
+
+    free(nombre);
+}
+
 // --- Atención de un cliente (corre en su propio hilo) -----------------------
 
 void* atender_cliente(void* arg) {
@@ -111,6 +179,22 @@ void* atender_cliente(void* arg) {
                 paquete_destroy(respuesta);
                 break;
             }
+
+            case GUARDAR_CHECKPOINT: {
+                atender_guardar_checkpoint(paquete, socket_cliente);
+                break;
+            }
+
+            case CARGAR_CHECKPOINT: {
+                atender_cargar_checkpoint(paquete, socket_cliente);
+                break;
+            }
+
+            case ELIMINAR_CHECKPOINT: {
+                atender_eliminar_checkpoint(paquete, socket_cliente);
+                break;
+            }
+
             default: {
                 log_warning(logger_local, "Se recibió una operación no soportada todavía: %d", paquete->codigo_operacion);
                 break;

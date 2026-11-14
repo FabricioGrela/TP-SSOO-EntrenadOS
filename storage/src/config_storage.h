@@ -10,6 +10,7 @@ typedef struct {
     int bloques_directorio;
     int retardo_acceso_bloque;
     int retardo_commit;
+    int sync_aplicacion;
 } t_config_storage;
 
 #endif

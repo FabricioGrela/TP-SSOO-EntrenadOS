@@ -8,6 +8,7 @@
 #include "include/colas.h"
 #include "include/largo_plazo.h"
 #include "include/placa.h"
+#include "include/tramos.h"
 
 extern t_log* logger;
 
@@ -30,57 +31,6 @@ static t_servicio servicio_logger;
 static int retardo_loader_ms;
 static char* path_datos;
 static char* path_reportes;
-
-static bool tramos_suman(t_job* job, t_list* tramos, uint32_t tamanio_total) {
-    uint32_t suma = 0;
-    for (int i = 0; i < list_size(tramos); i++) {
-        t_tramo* tramo = list_get(tramos, i);
-        suma += tramo->tamanio;
-    }
-    if (suma != tamanio_total) {
-        log_error(logger, "Los tramos del Job %u suman %u bytes y se pidieron %u", job->jid, suma, tamanio_total);
-        return false;
-    }
-    return true;
-}
-
-static bool escribir_tramos(t_job* job, t_list* tramos, void* datos, uint32_t tamanio_total) {
-    if (!tramos_suman(job, tramos, tamanio_total)) return false;
-
-    uint32_t desplazamiento = 0;
-    for (int i = 0; i < list_size(tramos); i++) {
-        t_tramo* tramo = list_get(tramos, i);
-
-        log_info(logger, "## (%u) - Escritura - Dirección Física: %u - Tamaño: %u",
-                 job->jid, tramo->direccion_fisica, tramo->tamanio);
-
-        if (!placa_escribir_memoria(job->jid, tramo->direccion_fisica, tramo->tamanio,
-                                    (char*) datos + desplazamiento)) {
-            return false;
-        }
-        desplazamiento += tramo->tamanio;
-    }
-    return true;
-}
-
-static bool leer_tramos(t_job* job, t_list* tramos, void* datos, uint32_t tamanio_total) {
-    if (!tramos_suman(job, tramos, tamanio_total)) return false;
-
-    uint32_t desplazamiento = 0;
-    for (int i = 0; i < list_size(tramos); i++) {
-        t_tramo* tramo = list_get(tramos, i);
-
-        log_info(logger, "## (%u) - Lectura - Dirección Física: %u - Tamaño: %u",
-                 job->jid, tramo->direccion_fisica, tramo->tamanio);
-
-        if (!placa_leer_memoria(job->jid, tramo->direccion_fisica, tramo->tamanio,
-                                (char*) datos + desplazamiento)) {
-            return false;
-        }
-        desplazamiento += tramo->tamanio;
-    }
-    return true;
-}
 
 static bool ejecutar_loader(t_pedido_servicio* pedido) {
     size_t largo_ruta = strlen(path_datos) + strlen(pedido->archivo) + 2;
@@ -108,7 +58,7 @@ static bool ejecutar_loader(t_pedido_servicio* pedido) {
 
     usleep(retardo_loader_ms * 1000);
 
-    bool ok = escribir_tramos(pedido->job, pedido->tramos, datos, pedido->tamanio);
+    bool ok = tramos_escribir(pedido->job, pedido->tramos, pedido->cant_tramos, pedido->tamanio, datos);
     free(datos);
     return ok;
 }
@@ -147,14 +97,14 @@ static bool ejecutar_labeler(t_pedido_servicio* pedido) {
         return false;
     }
 
-    bool ok = escribir_tramos(pedido->job, pedido->tramos, texto, pedido->tamanio);
+    bool ok = tramos_escribir(pedido->job, pedido->tramos, pedido->cant_tramos, pedido->tamanio, texto);
     free(texto);
     return ok;
 }
 
 static bool ejecutar_logger(t_pedido_servicio* pedido) {
     unsigned char* datos = malloc(pedido->tamanio);
-    if (!leer_tramos(pedido->job, pedido->tramos, datos, pedido->tamanio)) {
+    if (!tramos_leer(pedido->job, pedido->tramos, pedido->cant_tramos, pedido->tamanio, datos)) {
         free(datos);
         return false;
     }
@@ -181,7 +131,7 @@ static bool ejecutar_logger(t_pedido_servicio* pedido) {
 
 static void pedido_destroy(t_pedido_servicio* pedido) {
     free(pedido->archivo);
-    list_destroy_and_destroy_elements(pedido->tramos, free);
+    free(pedido->tramos);
     free(pedido);
 }
 
@@ -240,9 +190,10 @@ t_pedido_servicio* servicios_leer_pedido(t_job* job, t_syscall_id syscall, t_buf
     pedido->archivo = NULL;
 
     if (syscall == SYSCALL_LOAD_BATCH) {
-        pedido->archivo = leer_parametros_load_batch(buffer, &pedido->tamanio, &pedido->tramos);
+        pedido->archivo = leer_parametros_load_batch(buffer, &pedido->tamanio,
+                                                     &pedido->tramos, &pedido->cant_tramos);
     } else {
-        leer_parametros_memoria(buffer, &pedido->tamanio, &pedido->tramos);
+        leer_parametros_memoria(buffer, &pedido->tamanio, &pedido->tramos, &pedido->cant_tramos);
     }
     return pedido;
 }

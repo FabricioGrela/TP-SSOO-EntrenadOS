@@ -17,7 +17,8 @@
 #include "include/placa.h"
 #include "include/page_fault.h"
 #include "include/servicios.h"
-
+#include "include/storage.h"
+#include "include/checkpoints.h"
 t_log* logger;
 
 int main(int argc, char* argv[]) {
@@ -84,7 +85,7 @@ int main(int argc, char* argv[]) {
     servicios_init(config_get_int_value(config, "RETARDO_LOADER"),
                    config_get_string_value(config, "PATH_DATOS"),
                    config_get_string_value(config, "PATH_REPORTES"));
-                       
+                 checkpoints_init();          
     int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
     
     if (fd_storage == -1) {
@@ -103,25 +104,9 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    t_paquete* paquete_prueba = paquete_create(PAQUETE_PRUEBA);
-    char* mensaje = "Mensaje de prueba";
-    uint32_t tam_buffer = sizeof(uint32_t) + strlen(mensaje) + 1;
-    t_buffer* buffer = buffer_create(tam_buffer);
-    buffer_add_string(buffer, mensaje);
-
-    paquete_prueba->buffer = buffer;
-
-    enviar_paquete(paquete_prueba, fd_storage);
-    paquete_destroy(paquete_prueba);
-
-    t_paquete* respuesta = recibir_paquete(fd_storage);
-    if (respuesta == NULL) {
-        log_error(logger, "El Storage se desconectó durante la prueba");
-    } else {
-        log_info(logger, "Respuesta recibida del Storage - Codigo: %d", respuesta->codigo_operacion);
-        paquete_destroy(respuesta);
-    }
-
+  
+    storage_init(fd_storage);
+    
     largo_plazo_init(config_get_int_value(config, "GRADO_MULTIPROGRAMACION"));
 
     pthread_t hilo_largo_plazo;

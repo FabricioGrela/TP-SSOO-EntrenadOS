@@ -158,7 +158,7 @@ static int devolver_syscall_memoria(t_core* core, uint32_t jid, t_contexto* ctx,
 
     t_paquete* p = crear_devolucion_syscall(jid, ctx, id, tam_params);
     if (nombre != NULL) buffer_add_string(p->buffer, (char*) nombre);
-    buffer_add_tramos_array(p->buffer, tamanio, tramos, cant);
+    buffer_add_tramos(p->buffer, tamanio, tramos, cant);
 
     int enviados = enviar_paquete(p, core->fd_planificador);
     paquete_destroy(p);
@@ -210,7 +210,7 @@ static t_resultado ejecutar_alloc(t_core* core, uint32_t jid, t_contexto* ctx, c
         return RES_CONTINUAR;
     }
 
-    enviar_solicitar_alloc(core->fd_planificador, jid, tamanio);
+    enviar_alloc(core->fd_planificador, jid, tamanio);
 
     uint32_t dir_logica = 0;
     int r = esperar_respuesta_syscall(core, jid, &dir_logica);
@@ -232,7 +232,7 @@ static t_resultado ejecutar_free(t_core* core, uint32_t jid, t_contexto* ctx, ch
         return RES_CONTINUAR;
     }
 
-    enviar_solicitar_free(core->fd_planificador, jid, dir_logica);
+    enviar_free(core->fd_planificador, jid, dir_logica);
     int r = esperar_respuesta_syscall(core, jid, NULL);
     if (r == -1) return RES_ERROR;
     if (r == 1) log_warning(core->logger, "## JID: %u - FREE rechazado (dir. lógica %u)", jid, dir_logica);

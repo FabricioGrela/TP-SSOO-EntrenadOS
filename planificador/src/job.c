@@ -39,7 +39,7 @@ t_job* job_create(char* path) {
     job->asignaciones   = list_create();
     job->memoria_actual = 0;
     job->memoria_maxima = 0;
-
+    job->sin_memoria = false;
     return job;
 }
 

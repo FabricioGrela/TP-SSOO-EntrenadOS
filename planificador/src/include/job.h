@@ -29,6 +29,7 @@ typedef struct {
     t_list* asignaciones;
     uint32_t memoria_actual;
     uint32_t memoria_maxima;
+        bool sin_memoria;
 } t_job;
 
 t_job* job_create(char* path);

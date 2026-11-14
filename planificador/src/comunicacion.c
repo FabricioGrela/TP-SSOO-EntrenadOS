@@ -12,6 +12,7 @@
 #include "include/page_fault.h"
 #include "include/placa.h"
 #include "include/servicios.h"
+#include "include/checkpoints.h"
 
 void manejar_core(t_args_cliente* args);
 
@@ -45,11 +46,14 @@ void *router_de_clientes(void *arg) {
 
 static char* nombre_syscall(t_syscall_id syscall) {
     switch (syscall) {
-        case SYSCALL_EXIT:       return "EXIT";
-        case SYSCALL_LOAD_BATCH: return "LOAD_BATCH";
-        case SYSCALL_LABEL:      return "LABEL";
-        case SYSCALL_REPORT:     return "REPORT";
-        default:                 return "DESCONOCIDA";
+        case SYSCALL_EXIT:              return "EXIT";
+        case SYSCALL_LOAD_BATCH:        return "LOAD_BATCH";
+        case SYSCALL_LABEL:             return "LABEL";
+        case SYSCALL_REPORT:            return "REPORT";
+        case SYSCALL_SAVE_CHECKPOINT:   return "SAVE_CHECKPOINT";
+        case SYSCALL_LOAD_CHECKPOINT:   return "LOAD_CHECKPOINT";
+        case SYSCALL_DELETE_CHECKPOINT: return "DELETE_CHECKPOINT";
+        default:                        return "DESCONOCIDA";
     }
 }
 
@@ -88,6 +92,8 @@ static void atender_alloc(t_core* core, t_job* job, t_paquete* paquete, t_log* l
     bool ok = placa_alloc(job->jid, tamanio, &direccion_logica);
     if (ok) {
         job_registrar_alloc(job, direccion_logica, tamanio);
+    } else {
+        job->sin_memoria = true;
     }
 
     pthread_mutex_lock(&core->mutex_envio);
@@ -169,14 +175,24 @@ void manejar_core(t_args_cliente* args) {
         }
 
         t_devolucion dev = leer_devolucion(paquete);
-        t_pedido_servicio* pedido = NULL;
-        if (dev.motivo == MOTIVO_SYSCALL && servicios_es_syscall_de_servicio(dev.syscall)) {
-            pedido = servicios_leer_pedido(job, dev.syscall, paquete->buffer);
+        t_pedido_servicio* pedido_servicio = NULL;
+        t_pedido_checkpoint* pedido_checkpoint = NULL;
+        if (!job->sin_memoria && dev.motivo == MOTIVO_SYSCALL) {
+            if (servicios_es_syscall_de_servicio(dev.syscall)) {
+                pedido_servicio = servicios_leer_pedido(job, dev.syscall, paquete->buffer);
+            } else if (checkpoints_es_syscall_de_checkpoint(dev.syscall)) {
+                pedido_checkpoint = checkpoints_leer_pedido(job, dev.syscall, paquete->buffer);
+            }
         }
         paquete_destroy(paquete);
 
         job->contexto = dev.contexto;
         core_liberar(core);
+
+        if (job->sin_memoria) {
+            largo_plazo_finalizar_job(job, "OUT_OF_MEMORY");
+            continue;
+        }
 
         switch (dev.motivo) {
             case MOTIVO_INTERRUPCION:
@@ -185,11 +201,7 @@ void manejar_core(t_args_cliente* args) {
                 break;
 
             case MOTIVO_PAGE_FAULT:
-                page_fault_registrar(job, dev.nro_pagina);
-                break;
-
-            case MOTIVO_ERROR:
-                largo_plazo_finalizar_job(job, "OUT_OF_MEMORY");
+                page_fault_registrar(job, dev.pagina);
                 break;
 
             case MOTIVO_SYSCALL:
@@ -202,7 +214,12 @@ void manejar_core(t_args_cliente* args) {
                     case SYSCALL_LOAD_BATCH:
                     case SYSCALL_LABEL:
                     case SYSCALL_REPORT:
-                        servicios_solicitar(dev.syscall, pedido);
+                        servicios_solicitar(dev.syscall, pedido_servicio);
+                        break;
+                    case SYSCALL_SAVE_CHECKPOINT:
+                    case SYSCALL_LOAD_CHECKPOINT:
+                    case SYSCALL_DELETE_CHECKPOINT:
+                        checkpoints_solicitar(pedido_checkpoint);
                         break;
                     default:
                         log_warning(args->logger, "Syscall desconocida: %d", dev.syscall);

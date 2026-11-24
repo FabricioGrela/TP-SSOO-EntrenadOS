@@ -10,6 +10,8 @@ typedef struct {
 
 static uint32_t proximo_jid = 0;
 static pthread_mutex_t mutex_jid = PTHREAD_MUTEX_INITIALIZER;
+static double estimacion_inicial = 0;
+static double alfa = 0.5;
 
 static uint32_t generar_jid(void) {
     pthread_mutex_lock(&mutex_jid);
@@ -17,6 +19,11 @@ static uint32_t generar_jid(void) {
     proximo_jid++;
     pthread_mutex_unlock(&mutex_jid);
     return jid;
+}
+
+void job_configurar_hrrn(double estimacion, double alfa_config) {
+    estimacion_inicial = estimacion;
+    alfa = alfa_config;
 }
 
 t_job* job_create(char* path) {
@@ -31,6 +38,8 @@ t_job* job_create(char* path) {
     job->tiempo_new   = temporal_create();
     job->tiempo_ready = temporal_create();
     temporal_stop(job->tiempo_ready);
+    job->espera_ready = temporal_create();
+    job->estimacion   = estimacion_inicial;
 
     job->cant_syscalls     = 0;
     job->cant_page_faults  = 0;
@@ -39,7 +48,8 @@ t_job* job_create(char* path) {
     job->asignaciones   = list_create();
     job->memoria_actual = 0;
     job->memoria_maxima = 0;
-    job->sin_memoria = false;
+    job->sin_memoria    = false;
+
     return job;
 }
 
@@ -48,6 +58,7 @@ void job_destroy(t_job* job) {
     temporal_destroy(job->tiempo_total);
     temporal_destroy(job->tiempo_new);
     temporal_destroy(job->tiempo_ready);
+    temporal_destroy(job->espera_ready);
     list_destroy_and_destroy_elements(job->asignaciones, free);
     free(job);
 }
@@ -75,4 +86,13 @@ bool job_registrar_free(t_job* job, uint32_t direccion_logica) {
         }
     }
     return false;
+}
+
+void job_registrar_rafaga(t_job* job, int64_t rafaga_ms) {
+    job->estimacion = alfa * rafaga_ms + (1 - alfa) * job->estimacion;
+}
+
+double job_prioridad_hrrn(t_job* job) {
+    double estimacion = job->estimacion > 0 ? job->estimacion : 1;
+    return (temporal_gettime(job->espera_ready) + estimacion) / estimacion;
 }

@@ -15,7 +15,7 @@
 #define PAGINA_DEL_PAGE_FAULT    7
 #define MAX_JOBS                 64
 
-static bool ya_hizo_page_fault[MAX_JOBS];
+static uint32_t page_faults_hechos[MAX_JOBS];
 static char* escenario = "";
 
 static bool hay_mensaje(int fd) {
@@ -66,13 +66,26 @@ static t_paquete* esperar_respuesta(int fd, uint32_t jid, t_log* logger, bool* i
 
 static char* init_job_para(uint32_t jid, uint32_t pc) {
     if (jid != 0) return NULL;
+    if (strcmp(escenario, "hrrn") == 0) {
+        return (pc == 1 || pc == 2) ? "job_hijo" : NULL;
+    }
     if (pc == 2) return "job_hijo";
     if (pc == 5) return "inexistente";
     return NULL;
 }
 
+static bool toca_page_fault(uint32_t jid, uint32_t pc) {
+    if (strcmp(escenario, "hrrn") == 0) {
+        return jid == 0 ? pc == 18 : (pc > 0 && pc % 3 == 0);
+    }
+    return pc == PC_DEL_PAGE_FAULT && page_faults_hechos[jid] == 0;
+}
+
 static bool debe_hacer_page_fault(uint32_t jid, uint32_t pc) {
-    return jid < MAX_JOBS && pc == PC_DEL_PAGE_FAULT && !ya_hizo_page_fault[jid];
+    if (jid >= MAX_JOBS || pc >= 32 || (page_faults_hechos[jid] & (1u << pc))) return false;
+    if (!toca_page_fault(jid, pc)) return false;
+    page_faults_hechos[jid] |= 1u << pc;
+    return true;
 }
 
 static bool pedir_alloc(int fd, uint32_t jid, uint32_t tamanio, uint32_t* destino,
@@ -188,7 +201,6 @@ static void ejecutar_job(int fd, uint32_t jid, t_contexto* ctx, t_log* logger) {
 
     while (1) {
         if (debe_hacer_page_fault(jid, ctx->PC)) {
-            ya_hizo_page_fault[jid] = true;
             enviar_devolucion_page_fault(fd, jid, ctx, PAGINA_DEL_PAGE_FAULT);
             log_info(logger, "Job %u devuelto por Page Fault (página %u) con PC = %u",
                      jid, PAGINA_DEL_PAGE_FAULT, ctx->PC);

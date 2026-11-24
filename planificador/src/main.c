@@ -50,6 +50,9 @@ int main(int argc, char* argv[]) {
     colas_init();
     cores_init(config_get_string_value(config, "ALGORITMO_PLANIFICACION"),
                config_get_int_value(config, "RR_QUANTUM"));
+    corto_plazo_init(config_get_string_value(config, "ALGORITMO_PLANIFICACION"));
+    job_configurar_hrrn(config_get_double_value(config, "ESTIMACION_INICIAL"),
+                        config_get_double_value(config, "HRRN_ALFA"));
 
     pthread_t hilo_corto_plazo;
     pthread_create(&hilo_corto_plazo, NULL, planificador_corto_plazo, NULL);

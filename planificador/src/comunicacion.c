@@ -167,14 +167,18 @@ void manejar_core(t_args_cliente* args) {
         enviar_dispatch(socket, job->jid, &job->contexto);
         pthread_mutex_unlock(&core->mutex_envio);
         core_lanzar_quantum(job->jid, generacion);
+        t_temporal* rafaga = temporal_create();
 
         t_paquete* paquete = esperar_devolucion(core, job, args->logger);
         if (paquete == NULL) {
             log_warning(args->logger, "Core desconectado (FD: %d)", socket);
+            temporal_destroy(rafaga);
             break;
         }
 
         t_devolucion dev = leer_devolucion(paquete);
+        job_registrar_rafaga(job, temporal_gettime(rafaga));
+        temporal_destroy(rafaga);
         t_pedido_servicio* pedido_servicio = NULL;
         t_pedido_checkpoint* pedido_checkpoint = NULL;
         if (!job->sin_memoria && dev.motivo == MOTIVO_SYSCALL) {

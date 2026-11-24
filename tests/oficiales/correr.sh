@@ -78,7 +78,12 @@ levantar_storage() {
 }
 
 levantar_placa() {
-    stdbuf -oL "$TP/placa/bin/placa" "$CONF_MOD/placa.config" < "$OUT/placa.in" > "$OUT/$1" 2>&1 &
+    local config="$CONF_MOD/placa.config"
+    if [ "${DEBUG_PLACA:-0}" = "1" ]; then
+        sed 's/^LOG_LEVEL=.*/LOG_LEVEL=DEBUG/' "$config" > "$OUT/placa_debug.config"
+        config="$OUT/placa_debug.config"
+    fi
+    stdbuf -oL "$TP/placa/bin/placa" "$config" < "$OUT/placa.in" > "$OUT/$1" 2>&1 &
     PID[placa]=$!
     sleep 2
 }
@@ -112,6 +117,7 @@ pkill -f "$TP/(storage|placa|planificador|core)/bin/" 2>/dev/null
 sleep 1
 
 cd "$PRUEBAS" || exit 1
+rm -f "$PRUEBAS"/*.log
 rm -rf "$OUT" && mkdir -p "$OUT/storage"
 mkfifo "$OUT/storage.in" "$OUT/placa.in" "$OUT/planificador.in"
 exec 3<>"$OUT/storage.in"
@@ -218,6 +224,7 @@ fi
 
 if esperar "$OUT/planificador.out" "Memoria m" "$JOBS" "$LIMITE"; then
     RESULTADO="TERMINARON LOS $JOBS JOBS"
+    touch "$OUT/completa"
 else
     RESULTADO="TIMEOUT: terminaron $(contar "$OUT/planificador.out" "Memoria m") de $JOBS Jobs"
 fi

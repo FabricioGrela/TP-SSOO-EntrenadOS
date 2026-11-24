@@ -377,6 +377,7 @@ t_resultado_mem memoria_obtener_marco(uint32_t jid, uint32_t pagina, uint32_t* m
     *marco = p->marco;
     marcos[p->marco].lockeado = true;
     tocar_marco(p->marco, false);
+    log_debug(logger, "## JID: %u - Obtener marco - Página: %u - Marco: %u", jid, pagina, p->marco);
 
     pthread_mutex_unlock(&mutex_memoria);
     esperar_retardo();   // acceso a una página
@@ -477,6 +478,7 @@ void memoria_deslockear(uint32_t jid) {
     for (uint32_t i = 0; i < cant_marcos; i++) {
         if (!marcos[i].libre && marcos[i].jid == jid) marcos[i].lockeado = false;
     }
+    log_debug(logger, "## JID: %u - Deslockeo de marcos", jid);
     pthread_mutex_unlock(&mutex_memoria);
 }
 

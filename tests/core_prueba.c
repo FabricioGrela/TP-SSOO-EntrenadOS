@@ -187,6 +187,10 @@ static bool pedir_servicio(int fd, uint32_t jid, t_contexto* ctx, t_log* logger)
             devolver_delete(fd, jid, ctx, "modelo7", logger);
             return true;
         }
+        if (jid == 0 && ctx->PC == 13) {
+            devolver_delete(fd, jid, ctx, "ckpt_inexistente", logger);
+            return true;
+        }
         if (jid == 1 && ctx->PC == 6) {
             devolver_checkpoint(fd, jid, ctx, SYSCALL_LOAD_CHECKPOINT, "ckpt_inexistente", 900, 8, logger);
             return true;

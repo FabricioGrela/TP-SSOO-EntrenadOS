@@ -2,7 +2,7 @@
 # Funciones comunes para las pruebas del TP.
 # Se incluye al principio de cada prueba con:  source tests/lib_pruebas.sh
 
-CHECKPOINT=2
+CHECKPOINT=4
 
 LOG_PLANIF="planificador/planificador.log"
 LOG_PLACA="placa/placa.log"
@@ -160,4 +160,11 @@ esperar_log() {
         sleep 0.1
     done
     return 1
+}
+
+bajar_modulos() {
+    for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null; done
+    wait 2>/dev/null
+    PIDS=()
+    sleep 1
 }

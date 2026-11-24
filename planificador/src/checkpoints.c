@@ -51,7 +51,7 @@ static void atender_checkpoint(void* arg) {
         placa_deslockear_paginas(job->jid);
     }
 
-    if (ok) {
+    if (ok || pedido->syscall == SYSCALL_DELETE_CHECKPOINT) {
         job_cambiar_estado(job, READY);
     } else {
         largo_plazo_finalizar_job(job, "ERROR_STORAGE");

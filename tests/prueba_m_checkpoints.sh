@@ -49,15 +49,19 @@ verificar "$LOG_PLACA_PRUEBA"   "JID: 0 - Escritura en 800 de 16 bytes: $HEXA"
 echo "DELETE: lo borra del Storage:"
 verificar "$LOG_STORAGE_PRUEBA" "Checkpoint modelo7 eliminado"
 
+echo "DELETE de un checkpoint que no existe: el Job sigue:"
+verificar_cantidad "$LOG_PLANIF" "## (0) - Solicitó syscall: DELETE_CHECKPOINT" 2
+verificar "$LOG_STORAGE_PRUEBA" "Checkpoint ckpt_inexistente no existe"
+
 echo "Bloqueo y deslockeo:"
-verificar_cantidad "$LOG_PLANIF"       "## (0) Pasa del estado EXEC al estado BLOCKED" 4
+verificar_cantidad "$LOG_PLANIF"       "## (0) Pasa del estado EXEC al estado BLOCKED" 5
 verificar_cantidad "$LOG_PLACA_PRUEBA" "JID: 0 - Páginas deslockeadas" 2
 verificar_cantidad "$LOG_PLANIF"       "## (0) - Deslockeo de páginas" 2
 verificar "$LOG_PLANIF" "## (0) finalizó su ejecución con motivo de EXIT"
-if echo "$FIN_JOB_0" | grep -qF "Syscalls: 6"; then
-    echo "  ✅ Job 0: Syscalls: 6 (2 INIT_JOB, SAVE, LOAD, DELETE, EXIT)"
+if echo "$FIN_JOB_0" | grep -qF "Syscalls: 7"; then
+    echo "  ✅ Job 0: Syscalls: 7 (2 INIT_JOB, SAVE, LOAD, 2 DELETE, EXIT)"
 else
-    echo "  ❌ Job 0: Syscalls: 6 (2 INIT_JOB, SAVE, LOAD, DELETE, EXIT)"
+    echo "  ❌ Job 0: Syscalls: 7 (2 INIT_JOB, SAVE, LOAD, 2 DELETE, EXIT)"
     FALLAS=$((FALLAS + 1))
 fi
 

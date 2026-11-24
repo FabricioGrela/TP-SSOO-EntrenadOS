@@ -171,19 +171,23 @@ static int devolver_syscall_memoria(t_core* core, uint32_t jid, t_contexto* ctx,
 // Instrucciones de memoria
 // ----------------------------------------------------------------------
 
+static bool lleva_nombre(t_syscall_id id) {
+    return id == SYSCALL_LOAD_BATCH || id == SYSCALL_SAVE_CHECKPOINT || id == SYSCALL_LOAD_CHECKPOINT;
+}
+
 // LOAD_BATCH nombre Pn Reg / LABEL Pn Reg / REPORT Pn Reg
 static t_resultado ejecutar_syscall_memoria(t_core* core, uint32_t jid, t_contexto* ctx,
                                             char* tokens[], int n, t_syscall_id id) {
     const char* nombre = NULL;
     int i = 1;
-    if (id == SYSCALL_LOAD_BATCH) {
+    if (lleva_nombre(id)) {
         nombre = (n >= 2) ? tokens[1] : NULL;
         i = 2;
     }
 
     uint32_t* reg_dir = (n >= i + 2) ? registro(ctx, tokens[i]) : NULL;
     uint32_t tamanio = 0;
-    if (reg_dir == NULL || (id == SYSCALL_LOAD_BATCH && nombre == NULL) ||
+    if (reg_dir == NULL || (lleva_nombre(id) && nombre == NULL) ||
         valor_de(ctx, tokens[i + 1], &tamanio) == -1) {
         log_error(core->logger, "## JID: %u - Parametros invalidos en %s", jid, tokens[0]);
         return RES_CONTINUAR;
@@ -200,6 +204,16 @@ static t_resultado ejecutar_syscall_memoria(t_core* core, uint32_t jid, t_contex
     int e = devolver_syscall_memoria(core, jid, ctx, id, nombre, tamanio, tramos, cant);
     free(tramos);
     return e == -1 ? RES_ERROR : RES_DEVUELTO;
+}
+
+static t_resultado ejecutar_delete_checkpoint(t_core* core, uint32_t jid, t_contexto* ctx, char* tokens[], int n) {
+    if (n < 2) {
+        log_error(core->logger, "JID: %u - Parametros invalidos en DELETE_CHECKPOINT", jid);
+        return RES_CONTINUAR;
+    }
+    ctx->PC++;
+    enviar_devolucion_delete_checkpoint(core->fd_planificador, jid, ctx, tokens[1]);
+    return RES_DEVUELTO;
 }
 
 static t_resultado ejecutar_alloc(t_core* core, uint32_t jid, t_contexto* ctx, char* tokens[], int n) {
@@ -396,7 +410,9 @@ static t_resultado ejecutar_instruccion(t_core* core, uint32_t jid, t_contexto* 
         return RES_EXIT;
     }
 
-    // Las syscalls de Checkpoints llegan en el check 4.
+    if (!strcmp(op, "SAVE_CHECKPOINT"))   return ejecutar_syscall_memoria(core, jid, ctx, tokens, n, SYSCALL_SAVE_CHECKPOINT);
+    if (!strcmp(op, "LOAD_CHECKPOINT"))   return ejecutar_syscall_memoria(core, jid, ctx, tokens, n, SYSCALL_LOAD_CHECKPOINT);
+    if (!strcmp(op, "DELETE_CHECKPOINT")) return ejecutar_delete_checkpoint(core, jid, ctx, tokens, n);
     log_warning(core->logger, "## JID: %u - Instruccion %s no implementada todavia", jid, op);
     return RES_CONTINUAR;
 }

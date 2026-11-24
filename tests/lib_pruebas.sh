@@ -153,3 +153,11 @@ resumen() {
         exit 1
     fi
 }
+esperar_log() {
+    local archivo=$1 texto=$2 limite=$3
+    for ((i = 0; i < limite * 10; i++)); do
+        grep -qF "$texto" "$archivo" 2>/dev/null && return 0
+        sleep 0.1
+    done
+    return 1
+}

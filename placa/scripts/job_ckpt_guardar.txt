@@ -1,0 +1,6 @@
+ALLOC P0 64
+SET AX 64
+LOAD_BATCH datos.bin P0 AX
+SAVE_CHECKPOINT modelo7 P0 AX
+INIT_JOB job_ckpt_cargar.txt
+EXIT

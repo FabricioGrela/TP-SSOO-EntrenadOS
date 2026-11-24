@@ -309,7 +309,7 @@ int journal_registrar(t_asiento* a) {
     return 0;
 }
 
-int journal_marcar_apliedd(t_asiento* a) {
+int journal_marcar_applied(t_asiento* a) {
     if (fprintf(journal.archivo, "RECORD_APPLIED %u\n", a->id) < 0) return -1;
 
     /* Es opcional forzarla a disco: si la marca se pierde, al reiniciar el asiento se re-aplica

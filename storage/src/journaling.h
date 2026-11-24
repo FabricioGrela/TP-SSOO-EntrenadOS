@@ -62,7 +62,7 @@ void       journal_asiento_destruir(t_asiento* a);
 int journal_registrar(t_asiento* a);
 
 /* Paso 2: una vez aplicado el asiento en el filesystem, agrega la marca APPLIED. */
-int journal_marcar_apliedd(t_asiento* a);
+int journal_marcar_applied(t_asiento* a);
 
 /* ---- Recuperación --------------------------------------------------------- */
 

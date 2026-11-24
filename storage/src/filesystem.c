@@ -1,4 +1,5 @@
 #include "filesystem.h"
+#include "journaling.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -467,8 +468,7 @@ int fs_inicializar(t_config_storage storageConfig, t_log* logger) {
                   fs.cant_bloques, fs.tam_bloque, fs.bloques_fat, fs.bloques_directorio, fs.inicio_datos);
     }
  
-    if (journal_abrir(path_storage, fs.tam_bloque, storageConfig.retardo_commit,
-                      fs.sync_aplicacion, logger, !existe) != 0) {
+    if (journal_abrir(storageConfig, logger, !existe) != 0) {
         fs_destruir();
         return -1;
     }

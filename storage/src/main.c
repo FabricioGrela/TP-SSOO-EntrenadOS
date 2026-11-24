@@ -12,6 +12,7 @@
 #include <utils/buffer.h>
 #include <utils/paquete.h>
 #include <utils/conexion.h>
+#include <utils/mensajes.h>
 
 #include "filesystem.h"
 #include "comandos.h"

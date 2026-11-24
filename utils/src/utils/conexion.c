@@ -104,3 +104,31 @@ int handshake(int fd, char* nombre, op_code codigo, t_log* logger) {
     log_info(logger, "Conectado a %s exitosamente", nombre);
     return 0;
 }
+int handshake_con_valor(int fd, char* nombre, op_code codigo, t_log* logger, uint32_t* valor) {
+    t_paquete* paquete = paquete_create(codigo);
+    int bytes_enviados = enviar_paquete(paquete, fd);
+    paquete_destroy(paquete);
+
+    if (bytes_enviados <= 0) {
+        log_error(logger, "No se pudo enviar el handshake a %s", nombre);
+        return -1;
+    }
+
+    t_paquete* respuesta = recibir_paquete(fd);
+    if (respuesta == NULL) {
+        log_error(logger, "%s cerró la conexión durante el handshake", nombre);
+        return -1;
+    }
+
+    if (respuesta->codigo_operacion != HANDSHAKE_OK) {
+        log_error(logger, "%s rechazó el handshake (código %d)", nombre, respuesta->codigo_operacion);
+        paquete_destroy(respuesta);
+        return -1;
+    }
+
+    *valor = buffer_read_uint32(respuesta->buffer);
+    paquete_destroy(respuesta);
+
+    log_info(logger, "Conectado a %s exitosamente", nombre);
+    return 0;
+}

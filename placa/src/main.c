@@ -8,6 +8,7 @@
 #include <commons/log.h>
 #include <commons/config.h>
 #include <utils/conexion.h>
+#include <utils/mensajes.h>
 #include <utils/paquete.h>
 #include <utils/buffer.h>
 #include "instrucciones.h"
@@ -347,9 +348,13 @@ void* atender_cliente(void* arg) {
     paquete_destroy(handshake);
 
     // Confirmación del handshake: una sola vez, antes del loop
-    t_paquete* ok = paquete_create(HANDSHAKE_OK);
-    enviar_paquete(ok, socket_cliente);
-    paquete_destroy(ok);
+    if (codigo_handshake == HANDSHAKE_CORE) {
+        enviar_handshake_ok_valor(socket_cliente, (uint32_t) config_placa->tam_pagina);
+    } else {
+        t_paquete* ok = paquete_create(HANDSHAKE_OK);
+        enviar_paquete(ok, socket_cliente);
+        paquete_destroy(ok);
+    }
 
     // Log obligatorio de conexión recibida
     log_info(logger_local, "## Módulo: %s", nombre_modulo(codigo_handshake));

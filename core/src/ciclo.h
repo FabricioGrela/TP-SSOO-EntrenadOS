@@ -10,7 +10,7 @@ typedef struct {
     int fd_planificador;
     int fd_placa;
     t_log* logger;
-    uint32_t tam_pagina;   // TAM_PAGINA de core.config (debe coincidir con la Placa)
+    uint32_t tam_pagina;
     bool hay_locks;        // la instruccion en curso dejo paginas lockeadas en la Placa
 } t_core;
 

@@ -147,6 +147,7 @@ void* consola(void* arg) {
 
     char* linea;
 
+    rl_catch_signals = 0;
     while ((linea = readline("storage> ")) != NULL) {
 
         if (*linea) {

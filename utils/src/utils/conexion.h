@@ -39,4 +39,6 @@ int esperar_cliente(int socket_servidor, t_log* logger);
 // a quién nos conectamos. Devuelve 0 si se pudo enviar, -1 si falló.
 int handshake(int fd, char* nombre, op_code codigo, t_log* logger);
 
+int handshake_con_valor(int fd, char* nombre, op_code codigo, t_log* logger, uint32_t* valor);
+
 #endif

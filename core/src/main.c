@@ -44,22 +44,10 @@ int main(int argc, char* argv[]) {
     char* ip_placa = config_get_string_value(config, "IP_PLACA");
     char* puerto_placa = config_get_string_value(config, "PUERTO_PLACA");
 
-    if (!config_has_property(config, "TAM_PAGINA")) {
-        fprintf(stderr, "Falta TAM_PAGINA en el archivo de configuracion\n");
-        config_destroy(config);
-        log_destroy(logger);
-        return EXIT_FAILURE;
-    }
-    int tam_pagina = config_get_int_value(config, "TAM_PAGINA");
-    if (tam_pagina <= 0) {
-        fprintf(stderr, "TAM_PAGINA debe ser mayor a 0\n");
-        config_destroy(config);
-        log_destroy(logger);
-        return EXIT_FAILURE;
-    }
+    uint32_t tam_pagina = 0;
 
-    log_debug(logger, "Config leído correctamente. Planificador: %s:%s - Placa: %s:%s - Tam. página: %d",
-              ip_planificador, puerto_planificador, ip_placa, puerto_placa, tam_pagina);
+    log_debug(logger, "Config leído correctamente. Planificador: %s:%s - Placa: %s:%s",
+              ip_planificador, puerto_planificador, ip_placa, puerto_placa);
 
     // ------------------------------------------------------------
     // Conexion + Handshake con el Planificador
@@ -94,7 +82,7 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    if (handshake(fd_placa, "Placa", HANDSHAKE_CORE, logger) == -1) {
+    if (handshake_con_valor(fd_placa, "Placa", HANDSHAKE_CORE, logger, &tam_pagina) == -1) {
         close(fd_placa);
         close(fd_planificador);
         config_destroy(config);
@@ -107,7 +95,7 @@ int main(int argc, char* argv[]) {
         .fd_planificador = fd_planificador,
         .fd_placa = fd_placa,
         .logger = logger,
-        .tam_pagina = (uint32_t) tam_pagina,
+        .tam_pagina = tam_pagina,
         .hay_locks = false
     };
 

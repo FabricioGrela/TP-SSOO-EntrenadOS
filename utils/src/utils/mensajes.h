@@ -117,4 +117,6 @@ char* leer_cargar_checkpoint(t_paquete* paquete, uint32_t* tamanio);
 void enviar_eliminar_checkpoint(int fd, char* nombre);
 char* leer_eliminar_checkpoint(t_paquete* paquete);
 
+void enviar_handshake_ok_valor(int fd, uint32_t valor);
+
 #endif

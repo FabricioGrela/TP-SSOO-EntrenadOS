@@ -409,3 +409,7 @@ void enviar_eliminar_checkpoint(int fd, char* nombre) {
 char* leer_eliminar_checkpoint(t_paquete* paquete) {
     return buffer_read_string(paquete->buffer);
 }
+
+void enviar_handshake_ok_valor(int fd, uint32_t valor) {
+    enviar_un_uint32(fd, HANDSHAKE_OK, valor);
+}

@@ -67,7 +67,8 @@ static void sincronizar(void) {
 }
 
 static void sincronizar_aplicacion(void) {
-    if (fs.sync_aplicacion) sincronizar();
+    fflush(fs.archivo);
+    if (fs.sync_aplicacion) fsync(fileno(fs.archivo));
 }
 /* ---- Acceso crudo al archivo --------------------------------------------- */
 

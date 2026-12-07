@@ -191,10 +191,10 @@ void manejar_core(t_args_cliente* args) {
         paquete_destroy(paquete);
 
         job->contexto = dev.contexto;
-        core_liberar(core);
 
         if (job->sin_memoria) {
             largo_plazo_finalizar_job(job, "OUT_OF_MEMORY");
+            core_liberar(core);
             continue;
         }
 
@@ -233,6 +233,7 @@ void manejar_core(t_args_cliente* args) {
             default:
                 log_warning(args->logger, "Motivo de devolución desconocido: %d", dev.motivo);
         }
+        core_liberar(core);
     }
 
     core_desconectar(core);

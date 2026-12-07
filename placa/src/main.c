@@ -372,7 +372,7 @@ void* atender_cliente(void* arg) {
             case PAQUETE_PRUEBA: {
                 if (paquete->buffer != NULL && paquete->buffer->size > 0) {
                     char* mensaje = buffer_read_string(paquete->buffer);
-                    log_info(logger_local, "Paquete de prueba recibido: %s", mensaje);
+                    log_debug(logger_local, "Paquete de prueba recibido: %s", mensaje);
                     free(mensaje);
                 }
                 responder_string(socket_cliente, PAQUETE_PRUEBA, "Recibido OK");
@@ -441,7 +441,7 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    log_info(logger, "Placa lista para recibir conexiones");
+    log_debug(logger, "Placa lista para recibir conexiones");
 
     // Escucha activa e infinita de nuevas conexiones (Core y Planificador
     // se pueden conectar/desconectar durante toda la ejecución).

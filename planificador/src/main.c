@@ -64,7 +64,7 @@ int main(int argc, char* argv[]) {
     char* puerto_placa    = config_get_string_value(config, "PUERTO_PLACA");
     char* puerto_escucha  = config_get_string_value(config, "PUERTO_ESCUCHA");
 
-    log_info(logger, "Config leído correctamente. Storage: %s:%s - Placa: %s:%s - Job inicial: %s",
+    log_debug(logger, "Config leído correctamente. Storage: %s:%s - Placa: %s:%s - Job inicial: %s",
              ip_storage, puerto_storage, ip_placa, puerto_placa, path_job);
 
     int fd_placa = crear_conexion(ip_placa, puerto_placa, logger);

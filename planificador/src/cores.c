@@ -88,9 +88,7 @@ static void* hilo_quantum(void* arg) {
     pthread_mutex_lock(&mutex_cores);
     for (int i = 0; i < list_size(cores); i++) {
         t_core* core = list_get(cores, i);
-        if (core->job_actual != NULL
-            && core->job_actual->jid == datos.jid
-            && core->generacion == datos.generacion) {
+        if (core->job_actual != NULL && core->generacion == datos.generacion) {
 
             pthread_mutex_lock(&core->mutex_envio);
             enviar_interrupcion(core->fd, datos.jid);

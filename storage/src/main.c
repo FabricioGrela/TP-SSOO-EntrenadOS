@@ -72,7 +72,7 @@ void atender_guardar_checkpoint(t_paquete* paquete, int socket_cliente) {
     t_resultado_fs resultado = fs_guardar(nombre, datos, tamanio);
 
     if (resultado == FS_OK) {
-        log_info(logger, "Checkpoint guardado correctamente: %s", nombre);
+        log_debug(logger, "Checkpoint guardado correctamente: %s", nombre);
         enviar_respuesta(socket_cliente, 1);
     } else {
         log_error(logger, "Error al guardar checkpoint: %s", nombre);
@@ -100,7 +100,7 @@ void atender_cargar_checkpoint(t_paquete* paquete, int socket_cliente) {
 
     } else {
 
-        log_info(logger, "Checkpoint cargado correctamente: %s", nombre);
+        log_debug(logger, "Checkpoint cargado correctamente: %s", nombre);
 
         enviar_respuesta_ok_datos(
             socket_cliente,
@@ -120,7 +120,7 @@ void atender_eliminar_checkpoint(t_paquete* paquete, int socket_cliente) {
     t_resultado_fs resultado = fs_eliminar(nombre);
 
     if (resultado == FS_OK) {
-        log_info(logger, "Checkpoint eliminado correctamente: %s", nombre);
+        log_debug(logger, "Checkpoint eliminado correctamente: %s", nombre);
         enviar_respuesta(socket_cliente, 1);
     } else {
         log_error(logger, "Error al eliminar checkpoint: %s", nombre);
@@ -165,14 +165,14 @@ void* atender_cliente(void* arg) {
         t_paquete* paquete = recibir_paquete(socket_cliente);
 
         if (paquete == NULL) {
-            log_info(logger_local, "Se desconectó un cliente (%s)", nombre_modulo(codigo_handshake));
+            log_debug(logger_local, "Se desconectó un cliente (%s)", nombre_modulo(codigo_handshake));
             close(socket_cliente);
             return NULL;
         }
 
         switch (paquete->codigo_operacion) {
             case PAQUETE_PRUEBA: {
-                log_info(logger_local, "Paquete de prueba recibido");
+                log_debug(logger_local, "Paquete de prueba recibido");
 
                 t_paquete* respuesta = paquete_create(PAQUETE_PRUEBA);
                 respuesta->buffer = buffer_create(0);
@@ -233,6 +233,8 @@ int main(int argc, char* argv[]) {
     storageConfig.bloques_directorio = config_get_int_value(config_storage, "BLOQUES_DIRECTORIO");
     storageConfig.retardo_acceso_bloque = config_get_int_value(config_storage, "RETARDO_ACCESO_BLOQUE");
     storageConfig.retardo_commit = config_get_int_value(config_storage, "RETARDO_COMMIT");
+    storageConfig.sync_aplicacion = config_has_property(config_storage, "SYNC_APLICACION")
+        ? config_get_int_value(config_storage, "SYNC_APLICACION") : 1;
 
     logger = log_create("storage.log", "STORAGE", true, log_level_from_string(storageConfig.log_level));
     if (logger == NULL) {

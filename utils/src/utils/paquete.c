@@ -59,19 +59,23 @@ int enviar_paquete(t_paquete* paquete, int fd_socket) {
  
 t_paquete* recibir_paquete(int fd_socket) {
     op_code codigo;
-    int bytes = recv(fd_socket, &codigo, sizeof(op_code), MSG_WAITALL);
-    if (bytes <= 0) {
-        return NULL; // el otro extremo se desconectó
+    if (recv(fd_socket, &codigo, sizeof(op_code), MSG_WAITALL) != sizeof(op_code)) {
+        return NULL;
     }
 
     uint32_t buffer_size;
-    recv(fd_socket, &buffer_size, sizeof(uint32_t), MSG_WAITALL);
+    if (recv(fd_socket, &buffer_size, sizeof(uint32_t), MSG_WAITALL) != sizeof(uint32_t)) {
+        return NULL;
+    }
 
     t_paquete* paquete = paquete_create(codigo);
 
     if (buffer_size > 0) {
         paquete->buffer = buffer_create(buffer_size);
-        recv(fd_socket, paquete->buffer->stream, buffer_size, MSG_WAITALL);
+        if (recv(fd_socket, paquete->buffer->stream, buffer_size, MSG_WAITALL) != (ssize_t) buffer_size) {
+            paquete_destroy(paquete);
+            return NULL;
+        }
     }
 
     return paquete;

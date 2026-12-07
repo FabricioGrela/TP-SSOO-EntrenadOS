@@ -69,7 +69,7 @@ int esperar_cliente(int socket_servidor, t_log* logger) {
     int socket_cliente = accept(socket_servidor, NULL, NULL);
 
     if (socket_cliente != -1) {
-        log_info(logger, "¡Se conectó un nuevo cliente! (FD: %d)", socket_cliente);
+        log_debug(logger, "¡Se conectó un nuevo cliente! (FD: %d)", socket_cliente);
     } else {
         log_error(logger, "Error al aceptar una nueva conexión de cliente");
     }
@@ -101,7 +101,7 @@ int handshake(int fd, char* nombre, op_code codigo, t_log* logger) {
         return -1;
     }
 
-    log_info(logger, "Conectado a %s exitosamente", nombre);
+    log_debug(logger, "Conectado a %s exitosamente", nombre);
     return 0;
 }
 int handshake_con_valor(int fd, char* nombre, op_code codigo, t_log* logger, uint32_t* valor) {
@@ -129,6 +129,6 @@ int handshake_con_valor(int fd, char* nombre, op_code codigo, t_log* logger, uin
     *valor = buffer_read_uint32(respuesta->buffer);
     paquete_destroy(respuesta);
 
-    log_info(logger, "Conectado a %s exitosamente", nombre);
+    log_debug(logger, "Conectado a %s exitosamente", nombre);
     return 0;
 }

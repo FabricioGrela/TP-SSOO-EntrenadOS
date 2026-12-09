@@ -6,6 +6,7 @@ PRUEBAS=${PRUEBAS:-~/entrenados-pruebas/entregas_finales}
 if [ $# -lt 1 ]; then
     echo "uso: ./deploy/prueba.sh <prueba> [modulos]"
     echo "  ./deploy/prueba.sh 01_fifo                      limpia y levanta todo"
+    echo "  ./deploy/prueba.sh 02_lru 4                     limpia y levanta todo con 4 cores"
     echo "  ./deploy/prueba.sh 04_checkpoints storage       levanta solo ese, sin limpiar"
     echo "  ./deploy/prueba.sh 05_a planificador:verificar"
     echo "  ./deploy/prueba.sh 06 core3"
@@ -17,13 +18,17 @@ shift
 RUN=$(./deploy/correr.sh $P run) || { echo "$RUN"; exit 1; }
 DIR=$PRUEBAS/runtime/$RUN
 
-if [ $# -eq 0 ]; then
+if [ $# -eq 0 ] || [[ "$1" =~ ^[0-9]+$ ]]; then
+    CORES=$1
+    if [ -z "$CORES" ]; then
+        case $P in
+            02_*|03|06) CORES=2 ;;
+            *) CORES=1 ;;
+        esac
+    fi
     ./deploy/parar.sh > /dev/null
     ./deploy/correr.sh $P limpiar > /dev/null
-    case $P in
-        02_*|03|06) set -- storage placa planificador core1 core2 ;;
-        *) set -- storage placa planificador core1 ;;
-    esac
+    set -- storage placa planificador $(seq -f "core%g" 1 $CORES)
 fi
 
 mkdir -p $DIR

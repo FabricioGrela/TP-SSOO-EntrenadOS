@@ -24,6 +24,8 @@ Todo en una maquina: `./deploy/ips.sh 127.0.0.1 127.0.0.1 127.0.0.1`
 
 Pruebas: 01_fifo 01_rr 01_hrrn 02_lru 02_clockm 03 04_checkpoints 04_fs_lleno 05_a 05_b 06
 
+Con mas cores: `./deploy/prueba.sh 02_lru 4`
+
 Modulos: storage placa planificador core1 core2 core3 ...
 
 `prueba.sh <prueba> <modulos>` levanta solo esos modulos y no borra nada.
@@ -44,8 +46,8 @@ La primera vez en cada maquina, antes: `./deploy/correr.sh 06 limpiar`
 ## Notas por prueba
 
 - 03: `./deploy/escribir.sh planificador PERRO001` (despues GATO0002 y LORO0003), cuando el labeler lo pide y despues de que el loader atienda a otro job
-- 04: `escribir.sh storage LS`, `parar.sh storage`, `prueba.sh 04_checkpoints storage`, `escribir.sh storage LS`. Segunda corrida: `prueba.sh 04_fs_lleno`
-- 05: `parar.sh storage -9` en el momento que pide el documento. `parar.sh planificador`, `parar.sh placa`. `prueba.sh 05_a storage`, `escribir.sh storage LS`, `escribir.sh storage "CAT modelo 16"`, `parar.sh storage` y de nuevo. Despues `prueba.sh 05_a placa planificador:verificar core1`
+- 04: cuando el planificador muestra `motivo de ERROR_STORAGE`, en la maquina del storage: `./deploy/storage.sh reiniciar 04_checkpoints`. Segunda corrida: lo mismo con `04_fs_lleno`
+- 05: en la maquina del storage, apenas se levanta todo: `./deploy/storage.sh matar 05_b` (o `05_a`). Despues `parar.sh planificador` y `parar.sh placa`. En la maquina del storage: `./deploy/storage.sh recuperar 05_b`. Despues `prueba.sh 05_b placa` y `prueba.sh 05_b planificador:verificar core1`
 - 06: `prueba.sh 06 core3` con jobs en READY, `parar.sh core1` mientras ejecuta FORWARD o BACKWARD, `prueba.sh 06 core1`. Al final `escribir.sh placa INFO` y `escribir.sh storage LS`
 
 Los logs de cada modulo quedan en `~/entrenados-pruebas/entregas_finales/runtime/<prueba>/<modulo>.out`

@@ -1,6 +1,6 @@
 #!/bin/bash
 TP="$(cd "$(dirname "$0")/.." && pwd)"
-PRUEBAS=~/entrenados-pruebas/entregas_finales
+PRUEBAS=${PRUEBAS:-~/entrenados-pruebas/entregas_finales}
 
 if [ $# -lt 2 ]; then
     echo "uso: ./deploy/correr.sh <prueba> <storage|placa|planificador|core|limpiar> [nro de core | verificar]"
@@ -29,6 +29,9 @@ CONF_MOD=$CONF${CFG:+/$CFG}
 cd $PRUEBAS || exit 1
 
 case $2 in
+    run)
+        echo $RUN
+        exit 0 ;;
     limpiar)
         rm -rf runtime/$RUN ./*.log
         echo "borrado runtime/$RUN y los logs"

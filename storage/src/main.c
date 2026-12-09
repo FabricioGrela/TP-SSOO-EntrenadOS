@@ -19,7 +19,6 @@
 
 #define MAX_WRITE_BYTES 20
 
-
 t_log* logger;
 t_config* config_storage;
 t_config_storage storageConfig;
@@ -34,7 +33,6 @@ t_config* cargar_config(char* path) {
     return config;
 }
 
-// Verifica que estén todas las claves obligatorias antes de leerlas
 static int config_completa(t_config* config) {
     const char* claves[] = {
         "PUERTO_ESCUCHA", "LOG_LEVEL", "PATH_STORAGE", "CANT_BLOQUES",
@@ -50,8 +48,6 @@ static int config_completa(t_config* config) {
     return 1;
 }
 
-// --- Utilidades ------------------------------------------------------------
-
 char* nombre_modulo(op_code codigo) {
     switch (codigo) {
         case HANDSHAKE_PLANIFICADOR: return "PLANIFICADOR";
@@ -63,7 +59,6 @@ char* nombre_modulo(op_code codigo) {
 }
 
 void atender_guardar_checkpoint(t_paquete* paquete, int socket_cliente) {
-
     char* nombre = NULL;
     uint32_t tamanio;
 
@@ -84,7 +79,6 @@ void atender_guardar_checkpoint(t_paquete* paquete, int socket_cliente) {
 }
 
 void atender_cargar_checkpoint(t_paquete* paquete, int socket_cliente) {
-
     uint32_t tamanio_esperado;
     uint32_t tamanio_real;
     char* nombre = leer_cargar_checkpoint(paquete, &tamanio_esperado);
@@ -94,12 +88,9 @@ void atender_cargar_checkpoint(t_paquete* paquete, int socket_cliente) {
     t_resultado_fs resultado = fs_cargar(nombre, &datos, &tamanio_real);
 
     if (resultado != FS_OK || tamanio_real != tamanio_esperado) {
-
         log_error(logger, "Error al cargar checkpoint: %s", nombre);
         enviar_respuesta(socket_cliente, 0);
-
     } else {
-
         log_debug(logger, "Checkpoint cargado correctamente: %s", nombre);
 
         enviar_respuesta_ok_datos(
@@ -114,7 +105,6 @@ void atender_cargar_checkpoint(t_paquete* paquete, int socket_cliente) {
 }
 
 void atender_eliminar_checkpoint(t_paquete* paquete, int socket_cliente) {
-
     char* nombre = leer_eliminar_checkpoint(paquete);
 
     t_resultado_fs resultado = fs_eliminar(nombre);
@@ -130,15 +120,12 @@ void atender_eliminar_checkpoint(t_paquete* paquete, int socket_cliente) {
     free(nombre);
 }
 
-// --- Atención de un cliente (corre en su propio hilo) -----------------------
-
 void* atender_cliente(void* arg) {
     t_args_cliente* args = (t_args_cliente*) arg;
     int socket_cliente = args->socket_cliente;
     t_log* logger_local = args->logger;
     free(args);
 
-    // Primer paquete esperado: el handshake de identificación.
     t_paquete* handshake = recibir_paquete(socket_cliente);
 
     if (handshake == NULL) {
@@ -154,13 +141,8 @@ void* atender_cliente(void* arg) {
     enviar_paquete(ok, socket_cliente);
     paquete_destroy(ok);
 
-    // Log obligatorio de conexión recibida
     log_info(logger_local, "## Módulo: %s", nombre_modulo(codigo_handshake));
 
-    // Loop de atención: por ahora solo sabemos responder al paquete de
-    // prueba y a la desconexión. Acá se van a ir agregando las solicitudes
-    // del Planificador (guardar/cargar/eliminar Checkpoint) en el check 4,
-    // usando fs_guardar(), fs_cargar() y fs_eliminar().
     while (1) {
         t_paquete* paquete = recibir_paquete(socket_cliente);
 
@@ -206,16 +188,11 @@ void* atender_cliente(void* arg) {
     }
 }
 
-// --- Main --------------------------------------------------------------
-
 int main(int argc, char* argv[]) {
-
     if (argc < 2) {
         printf("Uso: ./bin/storage [Archivo Config] \n");
         return EXIT_FAILURE;
     }
-
-    // Config y logger
 
     char* path_config = argv[1];
 
@@ -243,16 +220,12 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // Filesystem: se crea y formatea el volumen si no existe
-
     if (fs_inicializar(storageConfig, logger) == -1) {
         log_error(logger, "No se pudo inicializar el filesystem. Cerrando módulo.");
         config_destroy(config_storage);
         log_destroy(logger);
         return EXIT_FAILURE;
     }
-
-    // Servidor multihilo
 
     int socket_servidor = iniciar_servidor(NULL, storageConfig.puerto_escucha, logger);
     if (socket_servidor == -1) {
@@ -264,8 +237,6 @@ int main(int argc, char* argv[]) {
     }
 
     log_debug(logger, "Storage listo para recibir conexiones");
-
-    // Consola local en su propio hilo (el hilo principal queda atendiendo conexiones)
 
     pthread_t hilo_consola;
     if (pthread_create(&hilo_consola, NULL, consola, NULL) != 0) {

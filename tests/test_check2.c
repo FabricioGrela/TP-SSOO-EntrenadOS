@@ -5,8 +5,6 @@
 #include <utils/paquete.h>
 #include <utils/buffer.h>
 
-// Uso: ./test_check2 [ip] [puerto] [jid] [archivo]
-// Ejemplo: ./test_check2 127.0.0.1 8081 1 job_prueba.txt
 int main(int argc, char* argv[]) {
     if (argc < 5) {
         printf("Uso: %s [ip] [puerto] [jid] [archivo]\n", argv[0]);
@@ -24,12 +22,10 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // Handshake (nos hacemos pasar por un Core)
     t_paquete* handshake = paquete_create(HANDSHAKE_CORE);
     enviar_paquete(handshake, fd);
     paquete_destroy(handshake);
 
-    // 1) CREAR_JOB: JID + nombre de archivo
     t_paquete* crear = paquete_create(CREAR_JOB);
     crear->buffer = buffer_create(sizeof(uint32_t) + sizeof(uint32_t) + strlen(archivo) + 1);
     buffer_add_uint32(crear->buffer, jid);
@@ -45,7 +41,6 @@ int main(int argc, char* argv[]) {
     paquete_destroy(resp);
     printf("Job %u creado\n", jid);
 
-    // 2) FETCH_INSTRUCCION: pedimos PC = 0, 1, 2... hasta que la Placa diga que no hay más
     for (uint32_t pc = 0; ; pc++) {
         t_paquete* pedido = paquete_create(FETCH_INSTRUCCION);
         pedido->buffer = buffer_create(sizeof(uint32_t) * 2);

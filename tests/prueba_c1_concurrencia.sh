@@ -1,7 +1,5 @@
 #!/bin/bash
 cd "$(dirname "$0")/.." || exit 1
-# Prueba C1: dos Cores ejecutando tres Jobs al mismo tiempo. Con más Jobs que Cores,
-# los Jobs migran de un Core al otro, y el contexto tiene que viajar igual.
 source tests/lib_pruebas.sh
 
 compilar_todo
@@ -13,7 +11,6 @@ levantar_core 1 "$(crear_config_core 1)"
 levantar_core 2 "$(crear_config_core 2)"
 sleep 4
 
-# Los dos logs de Core juntos, para contar instrucciones aunque un Job haya migrado
 cat core/core_1.log core/core_2.log > "$TMP_DIR/cores.log" 2>/dev/null
 
 echo ""
@@ -30,9 +27,9 @@ JIDS_CORE_1=$(grep -o 'JID: [0-9]* - FETCH' core/core_1.log | cut -d' ' -f2 | so
 JIDS_CORE_2=$(grep -o 'JID: [0-9]* - FETCH' core/core_2.log | cut -d' ' -f2 | sort -u)
 MIGRARON=$(comm -12 <(echo "$JIDS_CORE_1") <(echo "$JIDS_CORE_2") | tr '\n' ' ')
 if [ -n "$MIGRARON" ]; then
-    echo "  ✅ JIDs que ejecutaron en los dos Cores: $MIGRARON"
+    echo "  JIDs que ejecutaron en los dos Cores: $MIGRARON"
 else
-    echo "  ❌ Ningún Job migró: la verificación del contexto no prueba nada"
+    echo "  MAL Ningún Job migró: la verificación del contexto no prueba nada"
     FALLAS=$((FALLAS + 1))
 fi
 

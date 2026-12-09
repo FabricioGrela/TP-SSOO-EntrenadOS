@@ -1,16 +1,3 @@
-// Mock de Planificador (puerto 8080) + Placa (puerto 8081) para probar el Core solo.
-//
-// Compilar (desde la raiz del repo):
-//   gcc -g -Wall tests/mock_entorno.c -o tests/mock_entorno -Iutils/src -Lutils/lib -lutils -lcommons -lpthread
-// Uso:
-//   ./tests/mock_entorno            -> corre el Job completo sin interrumpir
-//   ./tests/mock_entorno 5          -> manda una INTERRUPCION al recibir el 5to fetch
-//
-// El "Job" que sirve la Placa es un loop contador:
-//   0: SET AX 3
-//   1: SUB AX 1
-//   2: JNZ AX 1
-//   3: EXIT
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,7 +46,6 @@ int main(int argc, char* argv[]) {
 
     printf("[MOCK] Esperando al Core...\n");
 
-    // Handshake con el Core, lado Planificador (el Core espera HANDSHAKE_OK)
     int fd_plan = esperar_cliente(srv_plan, logger);
     t_paquete* hs = recibir_paquete(fd_plan);
     paquete_destroy(hs);
@@ -67,7 +53,6 @@ int main(int argc, char* argv[]) {
     enviar_paquete(ok, fd_plan);
     paquete_destroy(ok);
 
-    // Handshake con el Core, lado Placa
     int fd_placa = esperar_cliente(srv_placa, logger);
     hs = recibir_paquete(fd_placa);
     paquete_destroy(hs);
@@ -86,7 +71,6 @@ int main(int argc, char* argv[]) {
     while (!terminado) {
         if (poll(fds, 2, -1) < 0) break;
 
-        // --- Placa: pedidos de instruccion ---
         if (fds[1].revents & (POLLIN | POLLHUP)) {
             t_paquete* p = recibir_paquete(fd_placa);
             if (p == NULL) { printf("[MOCK] Core cerro la conexion con la Placa\n"); break; }
@@ -97,8 +81,6 @@ int main(int argc, char* argv[]) {
                 fetches++;
                 printf("[MOCK] FETCH #%d - JID: %u - PC: %u\n", fetches, jid_f, pc);
 
-                // La interrupcion se manda ANTES de responder el fetch, asi el Core
-                // ya la tiene en el socket cuando llega a su Check Interrupt.
                 if (interrumpir_en > 0 && !interrupcion_enviada && fetches == interrumpir_en) {
                     enviar_interrupcion(fd_plan, jid_f);
                     interrupcion_enviada = 1;
@@ -114,7 +96,6 @@ int main(int argc, char* argv[]) {
             paquete_destroy(p);
         }
 
-        // --- Planificador: el Core devuelve el Job ---
         if (!terminado && (fds[0].revents & (POLLIN | POLLHUP))) {
             t_paquete* p = recibir_paquete(fd_plan);
             if (p == NULL) { printf("[MOCK] Core cerro la conexion con el Planificador\n"); break; }
@@ -129,7 +110,7 @@ int main(int argc, char* argv[]) {
                 if (motivo == MOTIVO_SYSCALL_EXIT) {
                     terminado = 1;
                 } else {
-                    enviar_job(fd_plan, jid_d, &ctx);  // vuelve a ejecutarlo con el contexto guardado
+                    enviar_job(fd_plan, jid_d, &ctx);
                 }
             }
             paquete_destroy(p);

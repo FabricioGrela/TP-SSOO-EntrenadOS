@@ -22,7 +22,6 @@
 t_log* logger;
 
 int main(int argc, char* argv[]) {
-
     if (argc < 3) {
         printf("Uso: ./bin/planificador [Archivo Config] [Path Job Inicial]\n");
         return EXIT_FAILURE;
@@ -84,13 +83,13 @@ int main(int argc, char* argv[]) {
 
     placa_init(fd_placa);
     page_fault_init();
-    
+
     servicios_init(config_get_int_value(config, "RETARDO_LOADER"),
                    config_get_string_value(config, "PATH_DATOS"),
                    config_get_string_value(config, "PATH_REPORTES"));
-                 checkpoints_init();          
+                 checkpoints_init();
     int fd_storage = crear_conexion(ip_storage, puerto_storage, logger);
-    
+
     if (fd_storage == -1) {
         log_error(logger, "No se pudo conectar al Storage");
         close(fd_placa);
@@ -107,9 +106,8 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-  
     storage_init(fd_storage);
-    
+
     largo_plazo_init(config_get_int_value(config, "GRADO_MULTIPROGRAMACION"));
 
     pthread_t hilo_largo_plazo;

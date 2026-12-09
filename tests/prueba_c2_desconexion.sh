@@ -1,7 +1,5 @@
 #!/bin/bash
 cd "$(dirname "$0")/.." || exit 1
-# Prueba C2: un Core se desconecta con un Job en ejecución, y después se conecta uno nuevo.
-# El Job del Core caído vuelve a READY y lo terminan los otros Cores.
 source tests/lib_pruebas.sh
 
 compilar_todo
@@ -30,9 +28,9 @@ echo "El Job del Core caído vuelve a READY (un EXEC -> READY más que los desal
 EXEC_A_READY=$(grep -cE "## \([0-9]+\) Pasa del estado EXEC al estado READY" "$LOG_PLANIF")
 DESALOJOS=$(grep -c "Desalojado por fin de quantum" "$LOG_PLANIF")
 if [ $((EXEC_A_READY - DESALOJOS)) -eq 1 ]; then
-    echo "  ✅ $EXEC_A_READY pasajes EXEC -> READY = $DESALOJOS desalojos + 1 rescate"
+    echo "  $EXEC_A_READY pasajes EXEC -> READY = $DESALOJOS desalojos + 1 rescate"
 else
-    echo "  ❌ $EXEC_A_READY pasajes EXEC -> READY y $DESALOJOS desalojos (se esperaba una diferencia de 1)"
+    echo "  MAL $EXEC_A_READY pasajes EXEC -> READY y $DESALOJOS desalojos (se esperaba una diferencia de 1)"
     FALLAS=$((FALLAS + 1))
 fi
 

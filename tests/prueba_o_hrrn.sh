@@ -6,7 +6,7 @@ compilar_todo
 echo "Compilando los módulos de prueba..."
 for modulo in core_prueba placa_prueba; do
     gcc -Wall tests/$modulo.c utils/src/utils/*.c -Iutils/src -lcommons -lpthread -o tests/$modulo \
-        || { echo "❌ Falló la compilación de $modulo"; exit 1; }
+        || { echo "MAL Falló la compilación de $modulo"; exit 1; }
 done
 
 limpiar_logs
@@ -49,24 +49,24 @@ read ELECCIONES MAL NO_FIFO <<< "$RESULTADO"
 echo ""
 echo "Cada elección se hace por prioridad:"
 if [ "$ELECCIONES" -gt 0 ] && [ "$MAL" -eq 0 ]; then
-    echo "  ✅ $ELECCIONES elecciones, en todas ganó el de mayor prioridad"
+    echo "  $ELECCIONES elecciones, en todas ganó el de mayor prioridad"
 else
-    echo "  ❌ $MAL de $ELECCIONES elecciones no eligieron al de mayor prioridad"
+    echo "  MAL $MAL de $ELECCIONES elecciones no eligieron al de mayor prioridad"
     FALLAS=$((FALLAS + 1))
 fi
 if [ "$NO_FIFO" -ge 1 ]; then
-    echo "  ✅ $NO_FIFO elecciones donde HRRN eligió distinto que FIFO"
+    echo "  $NO_FIFO elecciones donde HRRN eligió distinto que FIFO"
 else
-    echo "  ❌ Ninguna elección distinta de FIFO: la prueba no demuestra HRRN"
+    echo "  MAL Ninguna elección distinta de FIFO: la prueba no demuestra HRRN"
     FALLAS=$((FALLAS + 1))
 fi
 
 echo "Las estimaciones arrancan en ESTIMACION_INICIAL y se actualizan con cada ráfaga:"
 verificar "$LOG_PLANIF" "Estimación próxima ráfaga: 100"
 if grep -qE "## \(0\) - Prioridad HRRN calculada: [0-9.]+ - Estimación próxima ráfaga: 1[45][0-9][0-9]$" "$LOG_PLANIF"; then
-    echo "  ✅ Job 0 tras su ráfaga de 1800 ms: estimación cercana a 1460"
+    echo "  Job 0 tras su ráfaga de 1800 ms: estimación cercana a 1460"
 else
-    echo "  ❌ Job 0 tras su ráfaga de 1800 ms: estimación cercana a 1460"
+    echo "  MAL Job 0 tras su ráfaga de 1800 ms: estimación cercana a 1460"
     FALLAS=$((FALLAS + 1))
 fi
 

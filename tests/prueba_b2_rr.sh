@@ -1,7 +1,5 @@
 #!/bin/bash
 cd "$(dirname "$0")/.." || exit 1
-# Prueba B2: Round Robin. Dos Jobs se alternan por quantum, y cada ráfaga
-# desalojada dura lo que dice RR_QUANTUM (ni menos, ni mucho más).
 source tests/lib_pruebas.sh
 
 LOG_CORE="core/core_1.log"
@@ -35,7 +33,6 @@ echo "Los dos Jobs terminan:"
 verificar "$LOG_PLANIF" "## (0) finalizó su ejecución con motivo de EXIT"
 verificar "$LOG_PLANIF" "## (1) finalizó su ejecución con motivo de EXIT"
 
-# Duración de cada ráfaga desalojada: desde READY -> EXEC hasta el desalojo de ese Job
 RAFAGAS=$(grep -E "Pasa del estado READY al estado EXEC|Desalojado por fin de quantum" "$LOG_PLANIF" | awk '
 {
     split($2, t, ":")
@@ -57,15 +54,15 @@ CANTIDAD=$(echo "$RAFAGAS" | grep -c .)
 
 echo "Cada ráfaga desalojada respeta el quantum de $QUANTUM ms ($CANTIDAD ráfagas, de $MINIMA a $MAXIMA ms):"
 if [ "$CANTIDAD" -gt 0 ] && [ "$MINIMA" -ge "$QUANTUM" ]; then
-    echo "  ✅ Ninguna dura menos de $QUANTUM ms"
+    echo "  Ninguna dura menos de $QUANTUM ms"
 else
-    echo "  ❌ Hay ráfagas de menos de $QUANTUM ms: un Job fue desalojado antes de tiempo"
+    echo "  MAL Hay ráfagas de menos de $QUANTUM ms: un Job fue desalojado antes de tiempo"
     FALLAS=$((FALLAS + 1))
 fi
 if [ "$CANTIDAD" -gt 0 ] && [ "$MAXIMA" -le $((QUANTUM + MARGEN)) ]; then
-    echo "  ✅ Ninguna dura más de $((QUANTUM + MARGEN)) ms"
+    echo "  Ninguna dura más de $((QUANTUM + MARGEN)) ms"
 else
-    echo "  ❌ Hay ráfagas de más de $((QUANTUM + MARGEN)) ms: el desalojo llegó tarde"
+    echo "  MAL Hay ráfagas de más de $((QUANTUM + MARGEN)) ms: el desalojo llegó tarde"
     FALLAS=$((FALLAS + 1))
 fi
 

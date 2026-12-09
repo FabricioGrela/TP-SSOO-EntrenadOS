@@ -9,15 +9,7 @@
 #include <utils/contexto.h>
 #include "ciclo.h"
 
-// ----------------------------------------------------------------------
-// ./bin/core [Archivo Config] [Identificador]
-// ----------------------------------------------------------------------
-
 int main(int argc, char* argv[]) {
-
-    // ------------------------------------------------------------
-    // Base
-    // ------------------------------------------------------------
     if (argc < 3) {
         printf("Uso: %s [archivo_config] [identificador]\n", argv[0]);
         return EXIT_FAILURE;
@@ -49,9 +41,6 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "Config leído correctamente. Planificador: %s:%s - Placa: %s:%s",
               ip_planificador, puerto_planificador, ip_placa, puerto_placa);
 
-    // ------------------------------------------------------------
-    // Conexion + Handshake con el Planificador
-    // ------------------------------------------------------------
     int fd_planificador = crear_conexion(ip_planificador, puerto_planificador, logger);
     if (fd_planificador == -1) {
         log_error(logger, "No se pudo conectar al Planificador");
@@ -60,8 +49,6 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    // handshake() ya espera el HANDSHAKE_OK. Antes se leía a mano acá;
-    // si se deja esa lectura, el Core queda esperando un segundo OK que nunca llega.
     if (handshake(fd_planificador, "Planificador", HANDSHAKE_CORE, logger) == -1) {
         close(fd_planificador);
         config_destroy(config);
@@ -70,9 +57,6 @@ int main(int argc, char* argv[]) {
     }
     log_info(logger, "## Conectado a Planificador exitosamente");
 
-    // ------------------------------------------------------------
-    // Conexion + Handshake con la Placa
-    // ------------------------------------------------------------
     int fd_placa = crear_conexion(ip_placa, puerto_placa, logger);
     if (fd_placa == -1) {
         log_error(logger, "No se pudo conectar a la Placa");

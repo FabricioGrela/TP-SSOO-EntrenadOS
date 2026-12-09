@@ -1,7 +1,5 @@
 #!/bin/bash
 cd "$(dirname "$0")/.." || exit 1
-# Prueba del Planificador aislado: Core y Placa de prueba, ningún módulo real de los demás.
-# Si una prueba con los módulos reales falla y esta no, el problema no está en el Planificador.
 source tests/lib_pruebas.sh
 
 LOG_CORE_PRUEBA="core_prueba.log"
@@ -10,9 +8,9 @@ LOG_PLACA_PRUEBA="placa_prueba.log"
 compilar_todo
 echo "Compilando los módulos de prueba..."
 gcc -Wall tests/core_prueba.c  utils/src/utils/*.c -Iutils/src -lcommons -lpthread -o tests/core_prueba \
-    || { echo "❌ Falló la compilación del Core de prueba"; exit 1; }
+    || { echo "MAL Falló la compilación del Core de prueba"; exit 1; }
 gcc -Wall tests/placa_prueba.c utils/src/utils/*.c -Iutils/src -lcommons -lpthread -o tests/placa_prueba \
-    || { echo "❌ Falló la compilación de la Placa de prueba"; exit 1; }
+    || { echo "MAL Falló la compilación de la Placa de prueba"; exit 1; }
 
 limpiar_logs
 rm -f "$LOG_CORE_PRUEBA" "$LOG_PLACA_PRUEBA"

@@ -1,6 +1,5 @@
 #!/bin/bash
 cd "$(dirname "$0")/.." || exit 1
-# Prueba B1: FIFO. Sin desalojos, y cada Job ejecuta completo en orden de llegada.
 source tests/lib_pruebas.sh
 
 LOG_CORE="core/core_1.log"

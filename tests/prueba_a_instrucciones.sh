@@ -1,6 +1,5 @@
 #!/bin/bash
 cd "$(dirname "$0")/.." || exit 1
-# Prueba A: instrucciones del Core (SET, SUM, SUB, JNZ, NOOP), con números y con registros.
 source tests/lib_pruebas.sh
 
 LOG_CORE="core/core_1.log"

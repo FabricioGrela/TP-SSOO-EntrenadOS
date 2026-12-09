@@ -1,7 +1,5 @@
 #!/bin/bash
 cd "$(dirname "$0")/.." || exit 1
-# Corre todas las pruebas (tests/prueba_*.sh) y muestra un resumen.
-# El check que se está verificando se configura en tests/lib_pruebas.sh (CHECKPOINT).
 
 SALIDAS=$(mktemp -d)
 PASARON=0
@@ -24,7 +22,7 @@ for prueba in tests/prueba_*.sh; do
         fi
         PASARON=$((PASARON + 1))
     else
-        echo "❌"
+        echo "MAL"
         FALLARON=$((FALLARON + 1))
         FALLIDAS+=("$nombre")
     fi
@@ -36,7 +34,7 @@ echo "Pasaron: $PASARON - Fallaron: $FALLARON"
 for nombre in "${FALLIDAS[@]}"; do
     echo ""
     echo "===== $nombre ====="
-    grep -E "❌|^       " "$SALIDAS/$nombre.txt"
+    grep -E "MAL|^       " "$SALIDAS/$nombre.txt"
 done
 
 rm -rf "$SALIDAS"

@@ -12,9 +12,9 @@ log_obligatorio() {
     PERMITIDOS[$archivo]+="|($regex)"
 
     if grep -qE "$regex" "$archivo" 2>/dev/null; then
-        echo "  ✅ [check $check] $nombre"
+        echo "  [check $check] $nombre"
     elif [ "$check" -le "$CHECKPOINT" ]; then
-        echo "  ❌ [check $check] $nombre"
+        echo "  MAL [check $check] $nombre"
         FALLAS=$((FALLAS + 1))
     else
         echo "  ⏳ [check $check] $nombre (pendiente)"
@@ -24,9 +24,9 @@ log_obligatorio() {
 estadistica() {
     local check=$1 nombre=$2 regex=$3
     if grep -F "finalizó su ejecución con motivo de" "$LOG_PLANIF" 2>/dev/null | grep -qE "$regex"; then
-        echo "  ✅ [check $check] Estadística: $nombre"
+        echo "  [check $check] Estadística: $nombre"
     elif [ "$check" -le "$CHECKPOINT" ]; then
-        echo "  ❌ [check $check] Estadística: $nombre"
+        echo "  MAL [check $check] Estadística: $nombre"
         FALLAS=$((FALLAS + 1))
     else
         echo "  ⏳ [check $check] Estadística: $nombre (pendiente)"
@@ -39,9 +39,9 @@ solo_obligatorios() {
     local sobrantes
     sobrantes=$(grep -F "## " "$archivo" 2>/dev/null | grep -vE "$permitidos")
     if [ -z "$sobrantes" ]; then
-        echo "  ✅ Ningún log con ## fuera de los del enunciado"
+        echo "  Ningún log con ## fuera de los del enunciado"
     else
-        echo "  ❌ Logs con ## que no están en el enunciado:"
+        echo "  MAL Logs con ## que no están en el enunciado:"
         echo "$sobrantes" | sed 's/^/       /' | sort -u -t: -k4 | head -10
         FALLAS=$((FALLAS + 1))
     fi
@@ -78,7 +78,7 @@ sed -e "s|^PATH_STORAGE *=.*|PATH_STORAGE=$TMP_DIR/volumen/|" \
 
 for clave in "TAM_MEMORIA=256" "PATH_OFFLOAD=$TMP_DIR" "BLOQUES_DIRECTORIO=1" "PATH_STORAGE=$TMP_DIR"; do
     if ! grep -qF "$clave" "$CONFIG_PLACA" "$CONFIG_STORAGE"; then
-        echo "❌ No se pudo armar la config temporal ($clave): la prueba no es válida"
+        echo "MAL No se pudo armar la config temporal ($clave): la prueba no es válida"
         exit 1
     fi
 done

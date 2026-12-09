@@ -4,12 +4,12 @@ PIDS=()
 
 cleanup() {
     echo ""
-    echo "🧹 Bajando todos los módulos..."
+    echo "Bajando todos los módulos..."
     for pid in "${PIDS[@]}"; do
         kill -TERM "$pid" 2>/dev/null
     done
     wait 2>/dev/null
-    echo "✅ Todo abajo."
+    echo "Todo abajo."
 }
 
 trap cleanup EXIT INT TERM
@@ -29,5 +29,5 @@ levantar "Planificador" planificador "./bin/planificador config/planificador.con
 sleep 2
 levantar "Core"         core         "./bin/core core.config 1"
 
-echo "🎉 Sistema levantado. Ctrl+C acá para bajar todo."
+echo "Sistema levantado. Ctrl+C acá para bajar todo."
 wait

@@ -8,10 +8,10 @@
 
 typedef struct {
     int fd;
-    t_job* job_actual;              // NULL si el Core está libre
-    pthread_mutex_t mutex_envio;    // se toma para cualquier send a este Core
-    sem_t sem_job_asignado;         // el corto plazo hace post cuando le asigna un Job
-    uint32_t generacion;            // identifica la ráfaga actual (única en todo el sistema)
+    t_job* job_actual;
+    pthread_mutex_t mutex_envio;
+    sem_t sem_job_asignado;
+    uint32_t generacion;
 } t_core;
 
 void cores_init(char* algoritmo, int quantum);

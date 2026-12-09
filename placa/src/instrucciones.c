@@ -8,16 +8,14 @@
 
 typedef struct {
     uint32_t jid;
-    t_list* lineas;   
+    t_list* lineas;
 } t_job_instrucciones;
 
 static t_list* jobs = NULL;
 static char* path_base = NULL;
 
-// Varios hilos (Planificador y Cores) usan esta estructura a la vez.
 static pthread_mutex_t mutex_jobs = PTHREAD_MUTEX_INITIALIZER;
 
-// Llamar siempre con mutex_jobs tomado.
 static t_job_instrucciones* buscar_job(uint32_t jid) {
     for (int i = 0; i < list_size(jobs); i++) {
         t_job_instrucciones* job = list_get(jobs, i);
@@ -26,8 +24,6 @@ static t_job_instrucciones* buscar_job(uint32_t jid) {
     return NULL;
 }
 
-// Lee el archivo línea por línea. Cada línea es una instrucción; el número
-// de instrucción (PC) es el índice de la línea. Se ignoran las líneas vacías.
 static t_list* leer_archivo(char* ruta) {
     FILE* f = fopen(ruta, "r");
     if (f == NULL) return NULL;

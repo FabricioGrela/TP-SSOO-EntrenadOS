@@ -1,7 +1,7 @@
 #include <utils/contexto.h>
 
 void contexto_inicializar(t_contexto* ctx) {
-    *ctx = (t_contexto){0};   // todos los registros en 0
+    *ctx = (t_contexto){0};
 }
 
 void contexto_serializar(t_buffer* buffer, t_contexto* ctx) {

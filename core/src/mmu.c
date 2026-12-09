@@ -3,7 +3,6 @@
 #include <utils/buffer.h>
 #include <utils/paquete.h>
 
-// 0 = marco obtenido (queda lockeado), 1 = page fault, -1 = error
 static int pedir_marco(t_core* core, uint32_t jid, uint32_t pagina, uint32_t* marco) {
     t_paquete* pedido = paquete_create(OBTENER_MARCO);
     pedido->buffer = buffer_create(2 * sizeof(uint32_t));
@@ -40,9 +39,9 @@ t_res_mmu mmu_traducir(t_core* core, uint32_t jid, uint32_t dir_logica, uint32_t
     uint32_t restante = tamanio;
 
     while (restante > 0) {
-        uint32_t nro_pagina = actual / tp;                 // floor(dir_logica / tam_pagina)
+        uint32_t nro_pagina = actual / tp;
         uint32_t desplazamiento = actual % tp;
-        uint32_t en_pagina = tp - desplazamiento;          // lo que entra en esta pagina
+        uint32_t en_pagina = tp - desplazamiento;
         uint32_t bytes = restante < en_pagina ? restante : en_pagina;
 
         uint32_t marco = 0;

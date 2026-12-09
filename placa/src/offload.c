@@ -12,8 +12,6 @@ static uint32_t slots_usados = 0;
 static uint32_t tam_pagina = 0;
 static uint32_t retardo_ms = 0;
 
-// Este mutex cumple dos roles: protege el bitmap de slots y serializa el
-// acceso al "disco" (el enunciado pide que no haya dos E/S en paralelo).
 static pthread_mutex_t mutex_offload = PTHREAD_MUTEX_INITIALIZER;
 
 bool offload_init(char* path, uint32_t tam_offload, uint32_t tam_pag, uint32_t retardo) {

@@ -8,9 +8,9 @@ LOG_PLACA_PRUEBA="placa_prueba.log"
 compilar_todo
 echo "Compilando los módulos de prueba..."
 gcc -Wall tests/core_prueba.c  utils/src/utils/*.c -Iutils/src -lcommons -lpthread -o tests/core_prueba \
-    || { echo "❌ Falló la compilación del Core de prueba"; exit 1; }
+    || { echo "MAL Falló la compilación del Core de prueba"; exit 1; }
 gcc -Wall tests/placa_prueba.c utils/src/utils/*.c -Iutils/src -lcommons -lpthread -o tests/placa_prueba \
-    || { echo "❌ Falló la compilación de la Placa de prueba"; exit 1; }
+    || { echo "MAL Falló la compilación de la Placa de prueba"; exit 1; }
 
 limpiar_logs
 rm -f "$LOG_CORE_PRUEBA" "$LOG_PLACA_PRUEBA"
@@ -41,15 +41,15 @@ verificar "$LOG_CORE_PRUEBA"  "Job 0 recibió la dirección 1000"
 
 echo "La memoria máxima es el pico, no lo que queda al final:"
 if echo "$FIN_JOB_0" | grep -qF "Memoria máxima: 1500 bytes"; then
-    echo "  ✅ Job 0: Memoria máxima: 1500 bytes"
+    echo "  Job 0: Memoria máxima: 1500 bytes"
 else
-    echo "  ❌ Job 0: Memoria máxima: 1500 bytes"
+    echo "  MAL Job 0: Memoria máxima: 1500 bytes"
     FALLAS=$((FALLAS + 1))
 fi
 if echo "$FIN_JOB_0" | grep -qF "Syscalls: 6"; then
-    echo "  ✅ Job 0: Syscalls: 6 (2 INIT_JOB, 2 ALLOC, 1 FREE, 1 EXIT)"
+    echo "  Job 0: Syscalls: 6 (2 INIT_JOB, 2 ALLOC, 1 FREE, 1 EXIT)"
 else
-    echo "  ❌ Job 0: Syscalls: 6 (2 INIT_JOB, 2 ALLOC, 1 FREE, 1 EXIT)"
+    echo "  MAL Job 0: Syscalls: 6 (2 INIT_JOB, 2 ALLOC, 1 FREE, 1 EXIT)"
     FALLAS=$((FALLAS + 1))
 fi
 verificar "$LOG_PLANIF" "## (0) finalizó su ejecución con motivo de EXIT"
@@ -62,9 +62,9 @@ verificar "$LOG_PLANIF"       "## (1) Pasa del estado EXEC al estado EXIT"
 verificar "$LOG_PLANIF"       "## (1) finalizó su ejecución con motivo de OUT_OF_MEMORY"
 verificar "$LOG_PLACA_PRUEBA" "JID: 1 - Job Finalizado"
 if echo "$FIN_JOB_1" | grep -qF "Memoria máxima: 0 bytes"; then
-    echo "  ✅ Job 1: Memoria máxima: 0 bytes"
+    echo "  Job 1: Memoria máxima: 0 bytes"
 else
-    echo "  ❌ Job 1: Memoria máxima: 0 bytes"
+    echo "  MAL Job 1: Memoria máxima: 0 bytes"
     FALLAS=$((FALLAS + 1))
 fi
 

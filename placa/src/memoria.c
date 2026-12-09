@@ -8,18 +8,14 @@
 #include <pthread.h>
 #include <commons/collections/list.h>
 
-// --- Estructuras ---------------------------------------------------------
-
-// Entrada de la tabla de páginas de un Job.
 typedef struct {
-    bool asignada;      // la página pertenece a una asignación vigente (ALLOC sin FREE)
-    bool presente;      // está cargada en un marco
-    uint32_t marco;     // válido solo si presente
-    uint32_t slot;      // lugar reservado en el Offload (válido si asignada)
-    bool en_offload;    // el Offload tiene una copia válida de su contenido
+    bool asignada;
+    bool presente;
+    uint32_t marco;
+    uint32_t slot;
+    bool en_offload;
 } t_pagina;
 
-// Registro de un ALLOC, para que FREE sepa cuántas páginas liberar.
 typedef struct {
     uint32_t pagina_inicio;
     uint32_t cant_paginas;
@@ -28,25 +24,22 @@ typedef struct {
 
 typedef struct {
     uint32_t jid;
-    t_pagina* paginas;        // tabla de páginas (fuera de la memoria de datos)
-    uint32_t cant_paginas;    // largo del arreglo (incluye huecos no asignados)
+    t_pagina* paginas;
+    uint32_t cant_paginas;
     t_list* asignaciones;
 } t_job_memoria;
 
-// Estado de cada marco de la memoria de datos.
 typedef struct {
     bool libre;
     uint32_t jid;
     uint32_t pagina;
     bool lockeado;
-    bool uso;               // para CLOCK-M
-    bool modificado;        // para CLOCK-M y para decidir si hay que bajar al Offload
-    uint64_t ultimo_acceso; // para LRU
+    bool uso;
+    bool modificado;
+    uint64_t ultimo_acceso;
 } t_marco;
 
-// --- Estado global -------------------------------------------------------
-
-static void* memoria = NULL;       // memoria de datos contigua
+static void* memoria = NULL;
 static t_marco* marcos = NULL;
 static uint32_t tam_memoria, tam_pagina, cant_marcos, retardo_ms;
 static bool usar_lru;
@@ -55,10 +48,7 @@ static uint64_t reloj = 0;
 static t_list* jobs = NULL;
 static t_log* logger = NULL;
 
-// Un único mutex protege toda la memoria (marcos, tablas de páginas, datos).
 static pthread_mutex_t mutex_memoria = PTHREAD_MUTEX_INITIALIZER;
-
-// --- Auxiliares (llamar con mutex_memoria tomado) -------------------------
 
 static t_job_memoria* buscar_job(uint32_t jid) {
     for (int i = 0; i < list_size(jobs); i++) {
@@ -93,8 +83,6 @@ static int buscar_marco_libre(void) {
     return -1;
 }
 
-// --- Algoritmos de reemplazo ----------------------------------------------
-
 static int victima_lru(void) {
     int v = -1;
     for (uint32_t i = 0; i < cant_marcos; i++) {
@@ -104,10 +92,6 @@ static int victima_lru(void) {
     return v;
 }
 
-// Clock Modificado: 1ra pasada busca (uso=0, mod=0) sin tocar nada; 2da busca
-// (uso=0, mod=1) y va poniendo uso=0 a lo que pasa. Si ninguna encuentra,
-// se repite (tras la 2da pasada todos tienen uso=0, así que la 2da vuelta
-// siempre termina si hay algún marco sin lockear).
 static int victima_clock_m(void) {
     for (int vuelta = 0; vuelta < 2; vuelta++) {
         for (uint32_t i = 0; i < cant_marcos; i++) {
@@ -133,8 +117,6 @@ static int victima_clock_m(void) {
     return -1;
 }
 
-// Devuelve un marco listo para usar: uno libre o uno recién desalojado.
-// -1 si no hay libres y todos los residentes están lockeados.
 static int conseguir_marco(void) {
     int idx = buscar_marco_libre();
     if (idx >= 0) return idx;
@@ -149,8 +131,6 @@ static int conseguir_marco(void) {
     log_info(logger, "## Reemplazo - Marco: %d - JID Víctima: %u - Página Víctima: %u",
              v, victima->jid, victima->pagina);
 
-    // Solo se baja al Offload si cambió desde que se subió. Si no cambió, o
-    // el Offload ya tiene su copia o su contenido sigue siendo todo ceros.
     if (victima->modificado) {
         offload_escribir(pag_v->slot, (char*) memoria + (size_t) v * tam_pagina);
         pag_v->en_offload = true;
@@ -161,8 +141,6 @@ static int conseguir_marco(void) {
     liberar_marco((uint32_t) v);
     return v;
 }
-
-// --- Inicialización ---------------------------------------------------------
 
 bool memoria_init(uint32_t tam_mem, uint32_t tam_pag, uint32_t retardo, char* algoritmo, t_log* log) {
     if (tam_pag == 0 || tam_mem < tam_pag || tam_mem % tam_pag != 0) return false;
@@ -196,8 +174,6 @@ void memoria_destroy(void) {
     free(marcos);
     free(memoria);
 }
-
-// --- Jobs -------------------------------------------------------------------
 
 bool memoria_crear_job(uint32_t jid) {
     pthread_mutex_lock(&mutex_memoria);
@@ -241,8 +217,6 @@ bool memoria_finalizar_job(uint32_t jid) {
     return true;
 }
 
-// --- ALLOC / FREE -----------------------------------------------------------
-
 t_resultado_mem memoria_asignar(uint32_t jid, uint32_t tamanio, uint32_t* dir_logica) {
     if (tamanio == 0) return MEM_ERROR;
     uint32_t n = (tamanio + tam_pagina - 1) / tam_pagina;
@@ -255,7 +229,6 @@ t_resultado_mem memoria_asignar(uint32_t jid, uint32_t tamanio, uint32_t* dir_lo
         return MEM_ERROR;
     }
 
-    // 1) Reservar el lugar en el Offload. Si falta espacio, no se toca nada.
     uint32_t* slots = malloc(n * sizeof(uint32_t));
     for (uint32_t k = 0; k < n; k++) {
         if (!offload_reservar(&slots[k])) {
@@ -266,8 +239,6 @@ t_resultado_mem memoria_asignar(uint32_t jid, uint32_t tamanio, uint32_t* dir_lo
         }
     }
 
-    // 2) Buscar n páginas consecutivas sin asignar (first-fit). Si no hay,
-    //    se extiende la tabla (aprovechando un hueco final si lo hubiera).
     uint32_t inicio = 0, start = 0, run = 0;
     bool encontrado = false;
     for (uint32_t i = 0; i < job->cant_paginas; i++) {
@@ -295,7 +266,6 @@ t_resultado_mem memoria_asignar(uint32_t jid, uint32_t tamanio, uint32_t* dir_lo
         job->cant_paginas = nuevo;
     }
 
-    // 3) Registrar las páginas. Nacen sin marco: se cargan recién al accederlas.
     for (uint32_t k = 0; k < n; k++) {
         t_pagina* p = &job->paginas[inicio + k];
         p->asignada = true;
@@ -357,8 +327,6 @@ t_resultado_mem memoria_liberar(uint32_t jid, uint32_t dir_logica) {
     return MEM_OK;
 }
 
-// --- Obtención de marco / carga de página -----------------------------------
-
 t_resultado_mem memoria_obtener_marco(uint32_t jid, uint32_t pagina, uint32_t* marco) {
     pthread_mutex_lock(&mutex_memoria);
 
@@ -380,7 +348,7 @@ t_resultado_mem memoria_obtener_marco(uint32_t jid, uint32_t pagina, uint32_t* m
     log_debug(logger, "## JID: %u - Obtener marco - Página: %u - Marco: %u", jid, pagina, p->marco);
 
     pthread_mutex_unlock(&mutex_memoria);
-    esperar_retardo();   // acceso a una página
+    esperar_retardo();
     return MEM_OK;
 }
 
@@ -394,7 +362,7 @@ t_resultado_mem memoria_cargar_pagina(uint32_t jid, uint32_t pagina) {
     }
 
     t_pagina* p = &job->paginas[pagina];
-    if (p->presente) {   // ya la había traído otro pedido
+    if (p->presente) {
         pthread_mutex_unlock(&mutex_memoria);
         return MEM_OK;
     }
@@ -409,7 +377,7 @@ t_resultado_mem memoria_cargar_pagina(uint32_t jid, uint32_t pagina) {
     if (p->en_offload) {
         offload_leer(p->slot, destino);
     } else {
-        memset(destino, 0, tam_pagina);   // página nunca escrita: no hay nada que leer
+        memset(destino, 0, tam_pagina);
     }
 
     marcos[idx].libre = false;
@@ -428,8 +396,6 @@ t_resultado_mem memoria_cargar_pagina(uint32_t jid, uint32_t pagina) {
     return MEM_OK;
 }
 
-// --- Lectura / escritura ----------------------------------------------------
-
 static t_resultado_mem acceder(uint32_t jid, uint32_t dir_fisica, uint32_t tamanio,
                                void* buffer, bool escritura) {
     pthread_mutex_lock(&mutex_memoria);
@@ -442,7 +408,6 @@ static t_resultado_mem acceder(uint32_t jid, uint32_t dir_fisica, uint32_t taman
     uint32_t primero = dir_fisica / tam_pagina;
     uint32_t ultimo = (dir_fisica + tamanio - 1) / tam_pagina;
 
-    // Todos los marcos tocados deben estar ocupados y ser de este Job.
     for (uint32_t f = primero; f <= ultimo; f++) {
         if (marcos[f].libre || marcos[f].jid != jid) {
             pthread_mutex_unlock(&mutex_memoria);
@@ -459,7 +424,7 @@ static t_resultado_mem acceder(uint32_t jid, uint32_t dir_fisica, uint32_t taman
              jid, escritura ? "Escritura" : "Lectura", dir_fisica, tamanio);
 
     pthread_mutex_unlock(&mutex_memoria);
-    esperar_retardo();   // acceso a una página
+    esperar_retardo();
     return MEM_OK;
 }
 
@@ -471,8 +436,6 @@ t_resultado_mem memoria_escribir(uint32_t jid, uint32_t dir_fisica, uint32_t tam
     return acceder(jid, dir_fisica, tamanio, origen, true);
 }
 
-// --- Deslockeo ----------------------------------------------------------------
-
 void memoria_deslockear(uint32_t jid) {
     pthread_mutex_lock(&mutex_memoria);
     for (uint32_t i = 0; i < cant_marcos; i++) {
@@ -481,8 +444,6 @@ void memoria_deslockear(uint32_t jid) {
     log_debug(logger, "## JID: %u - Deslockeo de marcos", jid);
     pthread_mutex_unlock(&mutex_memoria);
 }
-
-// --- Comandos de consola ------------------------------------------------------
 
 void memoria_info(void) {
     pthread_mutex_lock(&mutex_memoria);

@@ -9,20 +9,15 @@
 #include <unistd.h>
 #include <ctype.h>
 
-/* ---- Estado del journal --------------------------------------------------- */
-/* Todas las funciones de este módulo se llaman con el mutex del filesystem tomado. */
-
 static struct {
     FILE*    archivo;
     char     path[4096];
     uint32_t tam_bloque;
     int      retardo_commit_ms;
-    int      sync_marca_applied;     /* si es 0, la marca APPLIED no se fuerza a disco */
+    int      sync_marca_applied;
     uint32_t proximo_id;
     t_log*   logger;
 } journal = { .archivo = NULL, .proximo_id = 1 };
-
-/* ---- Utilidades ----------------------------------------------------------- */
 
 static void esperar_acceso(void) {
     if (journal.retardo_commit_ms <= 0) return;
@@ -42,22 +37,10 @@ static int sincronizar(void) {
 static int valor_hex(char c) {
     if (!isxdigit(c)) return -1;
 
-    char digito[2] = { c, '\0' };                   
-    return strtol(digito, NULL, 16); 
+    char digito[2] = { c, '\0' };
+    return strtol(digito, NULL, 16);
 }
 
-/* ---- Formato de las líneas de un asiento ----------------------------------- */
-/*
- *   RECORD_STARTED: <id>
- *   OP_DIR: Directorio <n> - Checkpoint "<nombre>" - Tamaño <bytes> - Bloque Inicial 0x<hex>
- *   OP_DIR: Directorio <n> - Checkpoint "<nombre>" - Liberada
- *   OP_FAT: Entrada 0x<hex> -> Valor 0x<hex>
- *   OP_WRITE: Bloque 0x<hex> - Contenido: <hexa>
- *   RECORD_COMMITED <id>
- *   RECORD_APPLIED <id>
- */
-
-/* Devuelve la línea (sin '\n') de una modificación. La libera quien llama. */
 static char* formatear_modificacion(const t_modificacion* m) {
     size_t capacidad = 256 + 2 * (size_t)journal.tam_bloque;
     char* linea = malloc(capacidad);
@@ -87,7 +70,6 @@ static char* formatear_modificacion(const t_modificacion* m) {
     return linea;
 }
 
-/* Interpreta una línea OP_*. Devuelve 0 si pudo, -1 si está corrupta. Todo el texto tiene que coincidir. */
 static int parsear_modificacion(const char* linea, t_modificacion* m) {
     unsigned int indice, tamanio, valor;
     char nombre[FS_NOMBRE_MAX];
@@ -147,7 +129,6 @@ static int parsear_modificacion(const char* linea, t_modificacion* m) {
     return -1;
 }
 
-
 static void recortar_linea_incompleta(const char* path) {
     FILE* f = fopen(path, "r+b");
     if (f == NULL) return;
@@ -167,7 +148,7 @@ static void recortar_linea_incompleta(const char* path) {
 
     if (pos < tamanio) {
         fflush(f);
-        if (ftruncate(fileno(f), pos) != 0) { /* si no se pudo, el parser igual ignora la línea sin '\n' */ }
+        if (ftruncate(fileno(f), pos) != 0) {  }
     }
     fclose(f);
 }
@@ -184,7 +165,6 @@ int journal_abrir(t_config_storage config, t_log* logger, bool vaciar) {
     journal.proximo_id = 1;
 
     if (vaciar) {
-        /* Volumen nuevo: un journal viejo describiría otro volumen, no hay que aplicarlo */
         FILE* f = fopen(journal.path, "wb");
         if (f == NULL) {
             log_error(logger, "No se pudo crear el journal %s: %s", journal.path, strerror(errno));
@@ -210,8 +190,6 @@ void journal_cerrar(void) {
         journal.archivo = NULL;
     }
 }
-
-/* ---- Armado de un asiento ------------------------------------------------------ */
 
 t_asiento* journal_asiento_nuevo(const char* checkpoint) {
     t_asiento* a = calloc(1, sizeof(t_asiento));
@@ -279,8 +257,6 @@ void journal_asiento_destruir(t_asiento* a) {
     free(a);
 }
 
-/* ---- Procedimiento de uso -------------------------------------------------------- */
-
 int journal_registrar(t_asiento* a) {
     if (!a->valido) return -1;
 
@@ -296,7 +272,6 @@ int journal_registrar(t_asiento* a) {
         if (escrito < 0) return -1;
     }
 
-    /* El asiento completo tiene que estar en disco ANTES de marcarlo como commiteado */
     if (sincronizar() != 0) return -1;
 
     esperar_acceso();
@@ -320,8 +295,6 @@ int journal_marcar_applied(t_asiento* a) {
     return 0;
 }
 
-/* ---- Recuperación ----------------------------------------------------------------- */
-
 static t_asiento* buscar_asiento(t_asiento** asientos, uint32_t cantidad, uint32_t id) {
     for (uint32_t i = cantidad; i > 0; i--) {
         if (asientos[i - 1]->id == id) return asientos[i - 1];
@@ -344,7 +317,7 @@ t_asiento** journal_leer_asientos(uint32_t* cantidad) {
     ssize_t leido;
 
     while ((leido = getline(&linea, &tam_linea, f)) != -1) {
-        if (leido == 0 || linea[leido - 1] != '\n') break;      /* línea cortada por una caída: se ignora */
+        if (leido == 0 || linea[leido - 1] != '\n') break;
         linea[leido - 1] = '\0';
 
         unsigned int id;
@@ -361,19 +334,16 @@ t_asiento** journal_leer_asientos(uint32_t* cantidad) {
             actual->valido = true;
             asientos[cant++] = actual;
             if (id > maximo_id) maximo_id = id;
-
         } else if (strncmp(linea, "RECORD_COMMITED ", 16) == 0) {
             if (sscanf(linea, "RECORD_COMMITED %u", &id) == 1) {
                 t_asiento* a = buscar_asiento(asientos, cant, id);
                 if (a) a->commit = true;
             }
-
         } else if (strncmp(linea, "RECORD_APPLIED ", 15) == 0) {
             if (sscanf(linea, "RECORD_APPLIED %u", &id) == 1) {
                 t_asiento* a = buscar_asiento(asientos, cant, id);
                 if (a) a->applied = true;
             }
-
         } else if (strncmp(linea, "OP_", 3) == 0 && actual != NULL && !actual->commit) {
             t_modificacion m;
             if (parsear_modificacion(linea, &m) != 0) {

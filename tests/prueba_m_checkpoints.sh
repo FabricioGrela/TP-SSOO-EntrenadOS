@@ -10,7 +10,7 @@ compilar_todo
 echo "Compilando los módulos de prueba..."
 for modulo in core_prueba placa_prueba storage_prueba; do
     gcc -Wall tests/$modulo.c utils/src/utils/*.c -Iutils/src -lcommons -lpthread -o tests/$modulo \
-        || { echo "❌ Falló la compilación de $modulo"; exit 1; }
+        || { echo "MAL Falló la compilación de $modulo"; exit 1; }
 done
 
 limpiar_logs
@@ -59,9 +59,9 @@ verificar_cantidad "$LOG_PLACA_PRUEBA" "JID: 0 - Páginas deslockeadas" 2
 verificar_cantidad "$LOG_PLANIF"       "## (0) - Deslockeo de páginas" 2
 verificar "$LOG_PLANIF" "## (0) finalizó su ejecución con motivo de EXIT"
 if echo "$FIN_JOB_0" | grep -qF "Syscalls: 7"; then
-    echo "  ✅ Job 0: Syscalls: 7 (2 INIT_JOB, SAVE, LOAD, 2 DELETE, EXIT)"
+    echo "  Job 0: Syscalls: 7 (2 INIT_JOB, SAVE, LOAD, 2 DELETE, EXIT)"
 else
-    echo "  ❌ Job 0: Syscalls: 7 (2 INIT_JOB, SAVE, LOAD, 2 DELETE, EXIT)"
+    echo "  MAL Job 0: Syscalls: 7 (2 INIT_JOB, SAVE, LOAD, 2 DELETE, EXIT)"
     FALLAS=$((FALLAS + 1))
 fi
 

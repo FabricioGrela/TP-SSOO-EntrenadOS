@@ -1,7 +1,5 @@
 #!/bin/bash
 cd "$(dirname "$0")/.." || exit 1
-# Prueba E: INIT_JOB de un archivo que no existe, con la Placa y el Core reales.
-# El Job nuevo termina con ERROR_PLACA y el que lo pidió sigue como si nada.
 source tests/lib_pruebas.sh
 
 LOG_CORE="core/core_1.log"

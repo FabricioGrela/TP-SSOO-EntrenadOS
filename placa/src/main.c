@@ -15,8 +15,6 @@
 #include "memoria.h"
 #include "offload.h"
 
-// --- Estructuras y variables globales del módulo -----------------------
-
 typedef struct {
     char* puerto_escucha;
     char* log_level;
@@ -33,8 +31,6 @@ typedef struct {
 static t_log* logger;
 static t_config* config;
 static t_config_placa* config_placa;
-
-// --- Carga de configuración ----------------------------------------------
 
 t_config_placa* cargar_config(char* path) {
     config = config_create(path);
@@ -57,8 +53,6 @@ t_config_placa* cargar_config(char* path) {
     return nuevo;
 }
 
-// --- Utilidades ------------------------------------------------------------
-
 char* nombre_modulo(op_code codigo) {
     switch (codigo) {
         case HANDSHAKE_PLANIFICADOR: return "PLANIFICADOR";
@@ -69,20 +63,16 @@ char* nombre_modulo(op_code codigo) {
     }
 }
 
-// Retardo de la memoria de instrucciones (fetch). Los retardos de acceso a
-// páginas de usuario los aplica memoria.c.
 static void esperar_retardo_fetch(void) {
     usleep(config_placa->retardo_memoria * 1000);
 }
 
-// Responde con un paquete sin datos (sirve como "OK" o como "ERROR").
 static void responder_vacio(int socket_cliente, op_code codigo) {
     t_paquete* respuesta = paquete_create(codigo);
     enviar_paquete(respuesta, socket_cliente);
     paquete_destroy(respuesta);
 }
 
-// Responde con un paquete que lleva un único string.
 static void responder_string(int socket_cliente, op_code codigo, char* texto) {
     t_paquete* respuesta = paquete_create(codigo);
     respuesta->buffer = buffer_create(sizeof(uint32_t) + strlen(texto) + 1);
@@ -91,7 +81,6 @@ static void responder_string(int socket_cliente, op_code codigo, char* texto) {
     paquete_destroy(respuesta);
 }
 
-// Responde con un paquete que lleva un único uint32.
 static void responder_uint32(int socket_cliente, op_code codigo, uint32_t valor) {
     t_paquete* respuesta = paquete_create(codigo);
     respuesta->buffer = buffer_create(sizeof(uint32_t));
@@ -100,7 +89,6 @@ static void responder_uint32(int socket_cliente, op_code codigo, uint32_t valor)
     paquete_destroy(respuesta);
 }
 
-// Traduce el resultado de memoria.c al código de respuesta del protocolo.
 static void responder_resultado(int socket_cliente, t_resultado_mem resultado) {
     switch (resultado) {
         case MEM_OK:          responder_vacio(socket_cliente, RESPUESTA_OK);          break;
@@ -110,8 +98,6 @@ static void responder_resultado(int socket_cliente, t_resultado_mem resultado) {
     }
 }
 
-// Verifica que el paquete traiga al menos "minimo" bytes de payload.
-// Si no, responde ERROR y devuelve false.
 static bool payload_valido(t_log* log_local, int socket_cliente, t_paquete* paquete,
                            uint32_t minimo, char* operacion) {
     if (paquete->buffer == NULL || paquete->buffer->size < minimo) {
@@ -122,9 +108,6 @@ static bool payload_valido(t_log* log_local, int socket_cliente, t_paquete* paqu
     return true;
 }
 
-// --- Operaciones: memoria de instrucciones y Jobs ---------------------------
-
-// Payload: JID (uint32) + nombre del archivo de pseudocódigo (string)
 static void atender_crear_job(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     if (!payload_valido(log_local, socket_cliente, paquete, sizeof(uint32_t), "CREAR_JOB")) return;
 
@@ -142,7 +125,6 @@ static void atender_crear_job(t_log* log_local, int socket_cliente, t_paquete* p
     free(archivo);
 }
 
-// Payload: JID (uint32) + PC (uint32). Responde la instrucción como string.
 static void atender_obtener_instruccion(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     esperar_retardo_fetch();
 
@@ -163,7 +145,6 @@ static void atender_obtener_instruccion(t_log* log_local, int socket_cliente, t_
     }
 }
 
-// Payload: JID (uint32). Libera instrucciones, marcos, Offload y tabla de páginas.
 static void atender_finalizar_job(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     if (!payload_valido(log_local, socket_cliente, paquete, sizeof(uint32_t), "FINALIZAR_JOB")) return;
 
@@ -181,10 +162,6 @@ static void atender_finalizar_job(t_log* log_local, int socket_cliente, t_paquet
     }
 }
 
-// --- Operaciones: memoria de usuario ------------------------------------------
-
-// Payload: JID + tamaño en bytes. Responde OK + dirección lógica (uint32),
-// SIN_ESPACIO si el Offload no alcanza, o ERROR.
 static void atender_asignar_espacio(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     if (!payload_valido(log_local, socket_cliente, paquete, 2 * sizeof(uint32_t), "ASIGNAR_ESPACIO")) return;
 
@@ -203,7 +180,6 @@ static void atender_asignar_espacio(t_log* log_local, int socket_cliente, t_paqu
     }
 }
 
-// Payload: JID + dirección lógica.
 static void atender_liberar_espacio(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     if (!payload_valido(log_local, socket_cliente, paquete, 2 * sizeof(uint32_t), "LIBERAR_ESPACIO")) return;
 
@@ -215,8 +191,6 @@ static void atender_liberar_espacio(t_log* log_local, int socket_cliente, t_paqu
     responder_resultado(socket_cliente, r);
 }
 
-// Payload: JID + número de página. Responde OK + marco (uint32) y deja la
-// página lockeada, o PAGE_FAULT, o ERROR.
 static void atender_obtener_marco(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     if (!payload_valido(log_local, socket_cliente, paquete, 2 * sizeof(uint32_t), "OBTENER_MARCO")) return;
 
@@ -234,7 +208,6 @@ static void atender_obtener_marco(t_log* log_local, int socket_cliente, t_paquet
     }
 }
 
-// Payload: JID + número de página. Responde OK una vez cargada.
 static void atender_cargar_pagina(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     if (!payload_valido(log_local, socket_cliente, paquete, 2 * sizeof(uint32_t), "CARGAR_PAGINA")) return;
 
@@ -249,7 +222,6 @@ static void atender_cargar_pagina(t_log* log_local, int socket_cliente, t_paquet
     responder_resultado(socket_cliente, r);
 }
 
-// Payload: JID + dirección física + tamaño. Responde OK + tamaño (uint32) + bytes.
 static void atender_leer_datos(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     if (!payload_valido(log_local, socket_cliente, paquete, 3 * sizeof(uint32_t), "LEER_DATOS")) return;
 
@@ -275,7 +247,6 @@ static void atender_leer_datos(t_log* log_local, int socket_cliente, t_paquete* 
     free(datos);
 }
 
-// Payload: JID + dirección física + tamaño + bytes (tamaño bytes).
 static void atender_escribir_datos(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     if (!payload_valido(log_local, socket_cliente, paquete, 3 * sizeof(uint32_t), "ESCRIBIR_DATOS")) return;
 
@@ -299,7 +270,6 @@ static void atender_escribir_datos(t_log* log_local, int socket_cliente, t_paque
     free(datos);
 }
 
-// Payload: JID.
 static void atender_deslockear_paginas(t_log* log_local, int socket_cliente, t_paquete* paquete) {
     if (!payload_valido(log_local, socket_cliente, paquete, sizeof(uint32_t), "DESLOCKEAR_PAGINAS")) return;
 
@@ -307,8 +277,6 @@ static void atender_deslockear_paginas(t_log* log_local, int socket_cliente, t_p
     memoria_deslockear(jid);
     responder_vacio(socket_cliente, RESPUESTA_OK);
 }
-
-// --- Consola local (stdin) ---------------------------------------------------
 
 static void* consola(void* arg) {
     (void) arg;
@@ -327,15 +295,12 @@ static void* consola(void* arg) {
     return NULL;
 }
 
-// --- Atención de un cliente (corre en su propio hilo) -----------------------
-
 void* atender_cliente(void* arg) {
     t_args_cliente* args = (t_args_cliente*) arg;
     int socket_cliente = args->socket_cliente;
     t_log* logger_local = args->logger;
     free(args);
 
-    // Primer paquete esperado: el handshake de identificación.
     t_paquete* handshake = recibir_paquete(socket_cliente);
 
     if (handshake == NULL) {
@@ -347,7 +312,6 @@ void* atender_cliente(void* arg) {
     op_code codigo_handshake = handshake->codigo_operacion;
     paquete_destroy(handshake);
 
-    // Confirmación del handshake: una sola vez, antes del loop
     if (codigo_handshake == HANDSHAKE_CORE) {
         enviar_handshake_ok_valor(socket_cliente, (uint32_t) config_placa->tam_pagina);
     } else {
@@ -356,7 +320,6 @@ void* atender_cliente(void* arg) {
         paquete_destroy(ok);
     }
 
-    // Log obligatorio de conexión recibida
     log_info(logger_local, "## Módulo: %s", nombre_modulo(codigo_handshake));
 
     while (1) {
@@ -390,7 +353,6 @@ void* atender_cliente(void* arg) {
             case DESLOCKEAR_PAGINAS: atender_deslockear_paginas(logger_local, socket_cliente, paquete); break;
             default: {
                 log_warning(logger_local, "Se recibió una operación no soportada: %d", paquete->codigo_operacion);
-                // Siempre se responde, para que el que preguntó no quede bloqueado
                 responder_vacio(socket_cliente, RESPUESTA_ERROR);
                 break;
             }
@@ -399,8 +361,6 @@ void* atender_cliente(void* arg) {
         paquete_destroy(paquete);
     }
 }
-
-// --- Main --------------------------------------------------------------
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
@@ -443,8 +403,6 @@ int main(int argc, char* argv[]) {
 
     log_debug(logger, "Placa lista para recibir conexiones");
 
-    // Escucha activa e infinita de nuevas conexiones (Core y Planificador
-    // se pueden conectar/desconectar durante toda la ejecución).
     while (1) {
         int socket_cliente = esperar_cliente(socket_servidor, logger);
         if (socket_cliente == -1) continue;
@@ -463,7 +421,6 @@ int main(int argc, char* argv[]) {
         pthread_detach(hilo_cliente);
     }
 
-    // (Inalcanzable mientras el loop sea infinito; queda por si se agrega un handler de SIGINT.)
     memoria_destroy();
     offload_destroy();
     instrucciones_destroy();

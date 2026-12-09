@@ -1,11 +1,3 @@
-// Prueba de la memoria de la Placa (Check 3). Se conecta como si fuera un Core.
-//
-// Requiere la Placa corriendo con placa_test.config:
-//   TAM_MEMORIA=256, TAM_PAGINA=64 (4 marcos), TAM_OFFLOAD=1024 (16 slots)
-//
-// Uso: ./placa_memoria_prueba [--pausas]
-//   --pausas: se detiene en un punto clave para que corras INFO y TLS en la
-//             consola de la Placa.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +11,7 @@
 #define IP "127.0.0.1"
 #define PUERTO "8081"
 #define TAM_PAGINA 64
-#define ARCHIVO_JOB "job_prueba.txt"   // debe existir en placa/scripts/
+#define ARCHIVO_JOB "job_prueba.txt"
 
 static int fd;
 static int pruebas = 0, fallos = 0;
@@ -30,8 +22,6 @@ static bool con_pausas = false;
     if (cond) printf("  [OK]    %s\n", desc); \
     else { printf("  [FALLO] %s\n", desc); fallos++; } \
 } while (0)
-
-// --- Helpers de protocolo ----------------------------------------------------
 
 static t_paquete* enviar_y_recibir(t_paquete* p) {
     enviar_paquete(p, fd);
@@ -56,7 +46,6 @@ static int codigo(t_paquete* r) {
     return c;
 }
 
-// Pedidos que devuelven un uint32 en la respuesta OK (ALLOC, OBTENER_MARCO).
 static int pedir_con_valor(op_code op, uint32_t a, uint32_t b, uint32_t* valor) {
     t_paquete* r = pedir(op, 2, a, b);
     if (r == NULL) return -1;
@@ -109,8 +98,6 @@ static int leer_u32(uint32_t jid, uint32_t dir_fisica, uint32_t* valor) {
     return c;
 }
 
-// Lo que hace la MMU: pide el marco; si hay Page Fault, la carga y reintenta.
-// La página queda lockeada.
 static uint32_t acceder_pagina(uint32_t jid, uint32_t pag) {
     uint32_t marco = 0;
     int c = obtener_marco(jid, pag, &marco);
@@ -130,8 +117,6 @@ static void pausa(char* mensaje) {
 }
 
 #define PATRON(pag) (0xAAAA0000u + (pag))
-
-// --- Pruebas ----------------------------------------------------------------
 
 int main(int argc, char* argv[]) {
     con_pausas = (argc > 1 && strcmp(argv[1], "--pausas") == 0);
@@ -180,7 +165,6 @@ int main(int argc, char* argv[]) {
         escribir_u32(1, m * TAM_PAGINA, PATRON(p));
         deslockear(1);
     }
-    // Memoria llena (páginas 0..3). Esta carga fuerza un reemplazo.
     uint32_t m4 = acceder_pagina(1, 4);
     CHECK(escribir_u32(1, m4 * TAM_PAGINA, PATRON(4)) == RESPUESTA_OK, "página 4 cargada y escrita (hubo reemplazo)");
     deslockear(1);
@@ -196,11 +180,8 @@ int main(int argc, char* argv[]) {
     CHECK(victima != -1 && residentes == 3, "exactamente una de las páginas 0..3 fue desalojada");
     printf("         (víctima: página %d)\n", victima);
 
-    // Con LRU la víctima tiene que ser la página 0 (la menos recientemente usada).
-    // Con CLOCK-M depende del puntero, así que solo se verifica con LRU.
     printf("         (con ALGORITMO_REEMPLAZO=LRU la víctima esperada es la 0)\n");
 
-    // Verifica que el contenido sobrevive al viaje memoria -> Offload -> memoria.
     printf("  Releyendo todas las páginas (fuerza más reemplazos)...\n");
     bool contenido_ok = true;
     for (uint32_t p = 0; p <= 4; p++) {
@@ -217,7 +198,7 @@ int main(int argc, char* argv[]) {
     CHECK(crear_job(2, ARCHIVO_JOB) == RESPUESTA_OK, "CREAR_JOB 2");
     uint32_t dir_j2 = 0;
     CHECK(alloc(2, 5 * TAM_PAGINA, &dir_j2) == RESPUESTA_OK, "ALLOC 5 páginas para el Job 2");
-    for (uint32_t p = 0; p <= 3; p++) acceder_pagina(2, p);   // sin deslockear
+    for (uint32_t p = 0; p <= 3; p++) acceder_pagina(2, p);
     pausa("Job 2 tiene 4 páginas lockeadas. En la Placa corré INFO (lockeados=4) y TLS.");
     CHECK(cargar_pagina(2, 4) == RESPUESTA_ERROR, "con todo lockeado, CARGAR_PAGINA no encuentra víctima -> ERROR");
     deslockear(2);

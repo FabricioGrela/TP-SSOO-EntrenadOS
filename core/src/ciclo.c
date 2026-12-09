@@ -15,15 +15,11 @@
 typedef enum {
     RES_CONTINUAR,
     RES_EXIT,
-    RES_DEVUELTO,   // el Job ya se le devolvio al Planificador (page fault o syscall bloqueante)
+    RES_DEVUELTO,
     RES_ERROR
 } t_resultado;
 
 static bool interrupcion_pendiente = false;
-
-// ----------------------------------------------------------------------
-// Registros
-// ----------------------------------------------------------------------
 
 static uint32_t* registro(t_contexto* ctx, const char* nombre) {
     if (!strcmp(nombre, "PC")) return &ctx->PC;
@@ -43,7 +39,6 @@ static uint32_t* registro(t_contexto* ctx, const char* nombre) {
     return NULL;
 }
 
-// El valor de un parametro puede ser un numero o el contenido de otro registro.
 static int valor_de(t_contexto* ctx, const char* token, uint32_t* out) {
     if (isdigit((unsigned char) token[0])) {
         *out = (uint32_t) strtoul(token, NULL, 10);
@@ -55,11 +50,6 @@ static int valor_de(t_contexto* ctx, const char* token, uint32_t* out) {
     return 0;
 }
 
-// ----------------------------------------------------------------------
-// Fetch
-// ----------------------------------------------------------------------
-
-// Pide a la Placa la instruccion numero "pc" del Job. NULL si falla la conexion.
 static char* fetch(t_core* core, uint32_t jid, uint32_t pc) {
     log_info(core->logger, "## JID: %u - FETCH - Program Counter: %u", jid, pc);
 
@@ -82,23 +72,13 @@ static char* fetch(t_core* core, uint32_t jid, uint32_t pc) {
     return instruccion;
 }
 
-// ----------------------------------------------------------------------
-// Syscalls no bloqueantes
-// ----------------------------------------------------------------------
-
-// Espera la respuesta del Planificador a una syscall no bloqueante. Si llega
-// una interrupcion para este Job no se puede atender todavia (falta la
-// respuesta): se guarda como pendiente.
-// Devuelve 0 si llego RESPUESTA_SYSCALL (con "valor" si trae un uint32 y
-// valor != NULL), 1 si el Planificador respondio RESPUESTA_ERROR, y -1 si se
-// perdio la conexion.
 static int esperar_respuesta_syscall(t_core* core, uint32_t jid, uint32_t* valor) {
     while (1) {
         t_paquete* p = recibir_paquete(core->fd_planificador);
         if (p == NULL) return -1;
 
         op_code codigo = p->codigo_operacion;
-        int resultado = -2;   // -2: todavia no llego la respuesta
+        int resultado = -2;
 
         if (codigo == INTERRUPCION && p->buffer != NULL) {
             uint32_t jid_interrumpido = buffer_read_uint32(p->buffer);
@@ -120,27 +100,18 @@ static int esperar_respuesta_syscall(t_core* core, uint32_t jid, uint32_t* valor
     }
 }
 
-// ----------------------------------------------------------------------
-// Devolucion del Job al Planificador
-// ----------------------------------------------------------------------
-
-// Arma la devolución con las funciones de mensajes.h, con el formato
-// que espera el Planificador: JID, contexto, motivo (+ id de syscall).
 static int devolver_job(t_core* core, uint32_t jid, t_motivo motivo, t_contexto* ctx) {
     if (motivo == MOTIVO_INTERRUPCION) {
         enviar_devolucion_interrupcion(core->fd_planificador, jid, ctx);
         return 0;
     }
 
-    // EXIT (sin parametros)
     t_paquete* p = crear_devolucion_syscall(jid, ctx, SYSCALL_EXIT, 0);
     int enviados = enviar_paquete(p, core->fd_planificador);
     paquete_destroy(p);
     return enviados <= 0 ? -1 : 0;
 }
 
-// Page Fault: se liberan los locks que la instruccion ya hubiera tomado y se
-// devuelve el Job SIN avanzar el PC (la instruccion se re-ejecuta al volver).
 static t_resultado devolver_por_page_fault(t_core* core, uint32_t jid, t_contexto* ctx, uint32_t pagina) {
     if (core->hay_locks && mmu_deslockear(core, jid) == -1) return RES_ERROR;
 
@@ -149,8 +120,6 @@ static t_resultado devolver_por_page_fault(t_core* core, uint32_t jid, t_context
     return RES_DEVUELTO;
 }
 
-// Syscall bloqueante sobre memoria: LOAD_BATCH (con nombre), LABEL y REPORT.
-// Las paginas quedan lockeadas hasta que el Planificador pida el deslockeo.
 static int devolver_syscall_memoria(t_core* core, uint32_t jid, t_contexto* ctx, t_syscall_id id,
                                     const char* nombre, uint32_t tamanio, t_tramo* tramos, uint32_t cant) {
     uint32_t tam_params = tam_parametros_tramos(cant);
@@ -163,19 +132,14 @@ static int devolver_syscall_memoria(t_core* core, uint32_t jid, t_contexto* ctx,
     int enviados = enviar_paquete(p, core->fd_planificador);
     paquete_destroy(p);
 
-    core->hay_locks = false;   // el deslockeo lo hace el Planificador
+    core->hay_locks = false;
     return enviados <= 0 ? -1 : 0;
 }
-
-// ----------------------------------------------------------------------
-// Instrucciones de memoria
-// ----------------------------------------------------------------------
 
 static bool lleva_nombre(t_syscall_id id) {
     return id == SYSCALL_LOAD_BATCH || id == SYSCALL_SAVE_CHECKPOINT || id == SYSCALL_LOAD_CHECKPOINT;
 }
 
-// LOAD_BATCH nombre Pn Reg / LABEL Pn Reg / REPORT Pn Reg
 static t_resultado ejecutar_syscall_memoria(t_core* core, uint32_t jid, t_contexto* ctx,
                                             char* tokens[], int n, t_syscall_id id) {
     const char* nombre = NULL;
@@ -193,14 +157,13 @@ static t_resultado ejecutar_syscall_memoria(t_core* core, uint32_t jid, t_contex
         return RES_CONTINUAR;
     }
 
-    // Se traduce TODO el rango antes de devolver el Job
     t_tramo* tramos = NULL;
     uint32_t cant = 0, pagina = 0;
     t_res_mmu r = mmu_traducir(core, jid, *reg_dir, tamanio, &tramos, &cant, &pagina);
     if (r == MMU_PAGE_FAULT) return devolver_por_page_fault(core, jid, ctx, pagina);
     if (r == MMU_ERROR) return RES_ERROR;
 
-    ctx->PC++;   // al volver, el Job sigue con la instruccion siguiente
+    ctx->PC++;
     int e = devolver_syscall_memoria(core, jid, ctx, id, nombre, tamanio, tramos, cant);
     free(tramos);
     return e == -1 ? RES_ERROR : RES_DEVUELTO;
@@ -230,7 +193,6 @@ static t_resultado ejecutar_alloc(t_core* core, uint32_t jid, t_contexto* ctx, c
     int r = esperar_respuesta_syscall(core, jid, &dir_logica);
     if (r == -1) return RES_ERROR;
     if (r == 1) {
-        // Sin espacio en el Offload: el Job no puede continuar
         log_warning(core->logger, "## JID: %u - ALLOC rechazado por la Placa, se finaliza el Job", jid);
         return RES_EXIT;
     }
@@ -253,13 +215,6 @@ static t_resultado ejecutar_free(t_core* core, uint32_t jid, t_contexto* ctx, ch
     return RES_CONTINUAR;
 }
 
-// ----------------------------------------------------------------------
-// Instrucciones de entrenamiento
-// ----------------------------------------------------------------------
-
-// FORWARD/BACKWARD Pesos Entrada/Activ. Salida/Grad. Acumulador
-// UPDATE Gradientes Estado Pesos
-// Los tres primeros parametros apuntan a un uint32 en memoria (E1, E2, E3).
 static t_resultado ejecutar_entrenamiento(t_core* core, uint32_t jid, t_contexto* ctx,
                                           char* tokens[], int n) {
     const char* op = tokens[0];
@@ -286,7 +241,6 @@ static t_resultado ejecutar_entrenamiento(t_core* core, uint32_t jid, t_contexto
     uint32_t e1 = ctx->E1, e2 = ctx->E2, e3 = ctx->E3;
     t_resultado res = RES_CONTINUAR;
 
-    // 1) Traducir TODAS las direcciones antes de tocar memoria o registros
     t_res_mmu r = MMU_OK;
     for (int i = 0; i < 3 && r == MMU_OK; i++) {
         r = mmu_traducir(core, jid, *dir[i], sizeof(uint32_t), &tramos[i], &cant[i], &pagina);
@@ -301,7 +255,6 @@ static t_resultado ejecutar_entrenamiento(t_core* core, uint32_t jid, t_contexto
         goto liberar;
     }
 
-    // 2) Leer solo lo que la instruccion consume
     if (mmu_leer(core, jid, tramos[0], cant[0], &e1) == -1 ||
         mmu_leer(core, jid, tramos[1], cant[1], &e2) == -1 ||
         (es_update && mmu_leer(core, jid, tramos[2], cant[2], &e3) == -1)) {
@@ -312,7 +265,6 @@ static t_resultado ejecutar_entrenamiento(t_core* core, uint32_t jid, t_contexto
     ctx->E2 = e2;
     if (es_update) ctx->E3 = e3;
 
-    // 3) Operar y 4) escribir solo lo modificado
     if (!strcmp(op, "FORWARD")) {
         *acumulador = *acumulador + ctx->E1 * ctx->E2;
         ctx->E3 = *acumulador;
@@ -321,7 +273,7 @@ static t_resultado ejecutar_entrenamiento(t_core* core, uint32_t jid, t_contexto
         *acumulador = *acumulador - ctx->E1 * ctx->E2;
         ctx->E3 = *acumulador;
         if (mmu_escribir(core, jid, tramos[2], cant[2], &ctx->E3) == -1) res = RES_ERROR;
-    } else {   // UPDATE
+    } else {
         ctx->E2 = (ctx->E2 + ctx->E1) / 2;
         ctx->E3 = ctx->E3 - ctx->E2;
         if (mmu_escribir(core, jid, tramos[1], cant[1], &ctx->E2) == -1 ||
@@ -333,10 +285,6 @@ liberar:
     return res;
 }
 
-// ----------------------------------------------------------------------
-// Decode + Execute
-// ----------------------------------------------------------------------
-
 static int tokenizar(char* linea, char* tokens[]) {
     int n = 0;
     char* save = NULL;
@@ -347,8 +295,6 @@ static int tokenizar(char* linea, char* tokens[]) {
     return n;
 }
 
-// Ejecuta una instruccion ya decodificada. Pone *pc_modificado en 1 si la
-// instruccion toco el PC (en ese caso no se le suma 1 al final del ciclo).
 static t_resultado ejecutar_instruccion(t_core* core, uint32_t jid, t_contexto* ctx,
                                         char* tokens[], int n, int* pc_modificado) {
     const char* op = tokens[0];
@@ -389,7 +335,6 @@ static t_resultado ejecutar_instruccion(t_core* core, uint32_t jid, t_contexto* 
         return ejecutar_entrenamiento(core, jid, ctx, tokens, n);
     }
 
-    // Planificador que cree el Job, se espera su respuesta y se sigue ejecutando.
     if (!strcmp(op, "INIT_JOB")) {
         if (n < 2) {
             log_error(core->logger, "## JID: %u - Falta el archivo en INIT_JOB", jid);
@@ -417,14 +362,7 @@ static t_resultado ejecutar_instruccion(t_core* core, uint32_t jid, t_contexto* 
     return RES_CONTINUAR;
 }
 
-// ----------------------------------------------------------------------
-// Check Interrupt
-// ----------------------------------------------------------------------
-
-// Devuelve 1 si hay una interrupcion para este Job, 0 si no hay, -1 si se
-// perdio la conexion con el Planificador. Nunca bloquea.
 static int check_interrupt(t_core* core, uint32_t jid) {
-    // Interrupción que llegó mientras se esperaba una syscall
     if (interrupcion_pendiente) {
         interrupcion_pendiente = false;
         return 1;
@@ -439,7 +377,6 @@ static int check_interrupt(t_core* core, uint32_t jid) {
         int interrumpido = 0;
         if (p->codigo_operacion == INTERRUPCION && p->buffer != NULL) {
             uint32_t jid_interrumpido = buffer_read_uint32(p->buffer);
-            // Una interrupcion de un Job que ya no esta en este Core (llego tarde) se descarta.
             if (jid_interrumpido == jid) interrumpido = 1;
         }
         paquete_destroy(p);
@@ -453,23 +390,17 @@ static int check_interrupt(t_core* core, uint32_t jid) {
     return 0;
 }
 
-// ----------------------------------------------------------------------
-// Ciclo de instruccion
-// ----------------------------------------------------------------------
-
 int ejecutar_job(t_core* core, uint32_t jid, t_contexto* ctx) {
     interrupcion_pendiente = false;
     core->hay_locks = false;
 
     while (1) {
-        // FETCH
         char* instruccion = fetch(core, jid, ctx->PC);
         if (instruccion == NULL) {
             log_error(core->logger, "## JID: %u - No se pudo obtener la instruccion (Placa desconectada)", jid);
             return -1;
         }
 
-        // DECODE
         char* copia = strdup(instruccion);
         char* tokens[MAX_TOKENS];
         int n = tokenizar(copia, tokens);
@@ -484,7 +415,6 @@ int ejecutar_job(t_core* core, uint32_t jid, t_contexto* ctx) {
         params = (params != NULL) ? params + 1 : "";
         log_info(core->logger, "## JID: %u - Ejecutando: %s - %s", jid, tokens[0], params);
 
-        // EXECUTE
         int pc_modificado = 0;
         t_resultado res = ejecutar_instruccion(core, jid, ctx, tokens, n, &pc_modificado);
         free(copia);
@@ -496,7 +426,7 @@ int ejecutar_job(t_core* core, uint32_t jid, t_contexto* ctx) {
         }
 
         if (res == RES_DEVUELTO) {
-            return 0;   // page fault o syscall bloqueante: el Job ya volvio al Planificador
+            return 0;
         }
 
         if (res == RES_ERROR) {
@@ -504,7 +434,6 @@ int ejecutar_job(t_core* core, uint32_t jid, t_contexto* ctx) {
             return -1;
         }
 
-        // Fin de instruccion exitosa: se liberan las paginas que haya lockeado
         if (core->hay_locks && mmu_deslockear(core, jid) == -1) {
             log_error(core->logger, "## JID: %u - No se pudo deslockear las páginas en la Placa", jid);
             return -1;
@@ -512,7 +441,6 @@ int ejecutar_job(t_core* core, uint32_t jid, t_contexto* ctx) {
 
         if (!pc_modificado) ctx->PC++;
 
-        // CHECK INTERRUPT
         int interrupcion = check_interrupt(core, jid);
         if (interrupcion == -1) return -1;
         if (interrupcion == 1) {

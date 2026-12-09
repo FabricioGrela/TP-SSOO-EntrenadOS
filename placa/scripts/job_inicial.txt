@@ -1,5 +1,0 @@
-INIT_JOB job_loop.txt
-SET AX 40
-SUB AX 1
-JNZ AX 2
-EXIT

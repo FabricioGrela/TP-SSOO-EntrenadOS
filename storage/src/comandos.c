@@ -12,8 +12,6 @@
 
 #define MAX_WRITE_BYTES 20
 
-// --- Comandos de consola ------------------------------------------------
-
 static void comando_cat(const char* nombre, const char* cant_str) {
     if (nombre == NULL || cant_str == NULL) {
         printf("Uso: CAT <CheckpointName> <cantBytes>\n");
@@ -108,8 +106,6 @@ static void comando_rm(const char* nombre) {
     }
 }
 
-// --- Interpretación de comandos -----------------------------------------
-
 static void ejecutar_comando(char* linea) {
     char* saveptr = NULL;
 
@@ -122,25 +118,18 @@ static void ejecutar_comando(char* linea) {
 
     if (strcasecmp(comando, "INFO") == 0) {
         fs_mostrar_info();
-
     } else if (strcasecmp(comando, "LS") == 0) {
         fs_listar();
-
     } else if (strcasecmp(comando, "CAT") == 0) {
         comando_cat(arg1, arg2);
-
     } else if (strcasecmp(comando, "WRITE") == 0) {
         comando_write(arg1, arg2);
-
     } else if (strcasecmp(comando, "RM") == 0) {
         comando_rm(arg1);
-
     } else {
         printf("Comando desconocido: %s (disponibles: INFO, LS, CAT, WRITE, RM)\n", comando);
     }
 }
-
-// --- Hilo de consola -----------------------------------------------------
 
 void* consola(void* arg) {
     (void) arg;
@@ -149,7 +138,6 @@ void* consola(void* arg) {
 
     rl_catch_signals = 0;
     while ((linea = readline("storage> ")) != NULL) {
-
         if (*linea) {
             add_history(linea);
         }

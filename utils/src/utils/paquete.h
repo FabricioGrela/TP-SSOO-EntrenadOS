@@ -50,13 +50,8 @@ typedef struct {
 } t_paquete;
 
 t_paquete* paquete_create(op_code codigo);
-void agregar_a_paquete(t_paquete* paquete, void* valor, int tamanio);
 int enviar_paquete(t_paquete* paquete, int socket_cliente);
 void paquete_destroy(t_paquete* paquete);
-void enviar_mensaje(char* mensaje, int socket_cliente, op_code codigo);
-op_code recibir_operacion(int socket_cliente);
-void* recibir_buffer(int* size, int socket_cliente);
-char* recibir_mensaje(int socket_cliente);
 t_paquete* recibir_paquete(int);
 
 #endif

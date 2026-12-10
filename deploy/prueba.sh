@@ -26,6 +26,7 @@ if [ $# -eq 0 ] || [[ "$1" =~ ^[0-9]+$ ]]; then
             *) CORES=1 ;;
         esac
     fi
+    FULL=1
     ./deploy/parar.sh > /dev/null
     ./deploy/correr.sh $P limpiar > /dev/null
     set -- storage placa planificador $(seq -f "core%g" 1 $CORES)
@@ -86,4 +87,7 @@ for m in "$@"; do
         echo "PERRO001, GATO0002 y LORO0003 se tipean solos cuando el Labeler los pide"
     fi
 done
+if [ -n "${FULL:-}" ] && [ -z "${MANUAL:-}" ]; then
+    exec ./deploy/automatico.sh $P
+fi
 echo "ver logs: ./deploy/logs.sh <modulo>"

@@ -31,6 +31,27 @@ if [ $# -eq 0 ] || [[ "$1" =~ ^[0-9]+$ ]]; then
     set -- storage placa planificador $(seq -f "core%g" 1 $CORES)
 fi
 
+tipear() {
+    local out=$DIR/planificador.out
+    local base=$(grep -ac "Ingrese" $out 2> /dev/null)
+    local i=0 desde fin
+    for texto in PERRO001 GATO0002 LORO0003; do
+        i=$((i + 1))
+        until [ "$(grep -ac "Ingrese" $out)" -ge $((base + i)) ]; do
+            pgrep -f "$TP/planificador/bin/planificador" > /dev/null || return
+            sleep 0.5
+        done
+        desde=$(grep -an "Ingrese" $out | sed -n "$((base + i))p" | cut -d: -f1)
+        fin=$((SECONDS + 6))
+        until tail -n +$((desde + 1)) $out | grep -aq "Loader" || [ $SECONDS -ge $fin ]; do
+            sleep 0.5
+        done
+        sleep 1
+        echo "$texto" > $DIR/planificador.in
+        echo ">> tecleado: $texto" >> $out
+    done
+}
+
 mkdir -p $DIR
 echo $P > $PRUEBAS/runtime/.actual
 
@@ -60,5 +81,9 @@ for m in "$@"; do
     stdbuf -oL ./deploy/correr.sh $P $nombre $extra < $DIR/$archivo.in >> $DIR/$archivo.out 2>&1 &
     echo "$archivo levantado"
     sleep 1
+    if [ "$P" = "03" ] && [ "$nombre" = "planificador" ] && [ -z "${MANUAL:-}" ]; then
+        tipear > /dev/null 2>&1 &
+        echo "PERRO001, GATO0002 y LORO0003 se tipean solos cuando el Labeler los pide"
+    fi
 done
 echo "ver logs: ./deploy/logs.sh <modulo>"

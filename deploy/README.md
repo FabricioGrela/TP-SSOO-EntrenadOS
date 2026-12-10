@@ -41,11 +41,11 @@ Mismo `ips.sh` en todas. Cada una levanta lo suyo, en orden:
 ./deploy/prueba.sh 06 core1 core2
 ```
 
-La primera vez en cada maquina, antes: `./deploy/correr.sh 06 limpiar`
+La primera vez en cada maquina, antes: `./deploy/limpiar.sh`
 
 ## Notas por prueba
 
-- 03: `./deploy/escribir.sh planificador PERRO001` (despues GATO0002 y LORO0003), cuando el labeler lo pide y despues de que el loader atienda a otro job
+- 03: PERRO001, GATO0002 y LORO0003 se tipean solos cuando el labeler los pide, despues de que el loader atienda a otro job. Para tipearlos a mano: `MANUAL=1 ./deploy/prueba.sh 03` y `./deploy/escribir.sh planificador PERRO001`
 - 04: cuando el planificador muestra `motivo de ERROR_STORAGE`, en la maquina del storage: `./deploy/storage.sh reiniciar 04_checkpoints`. Segunda corrida: lo mismo con `04_fs_lleno`
 - 05: en la maquina del storage, apenas se levanta todo: `./deploy/storage.sh matar 05_b` (o `05_a`). Despues `parar.sh planificador` y `parar.sh placa`. En la maquina del storage: `./deploy/storage.sh recuperar 05_b`. Despues `prueba.sh 05_b placa` y `prueba.sh 05_b planificador:verificar core1`
 - 06: `prueba.sh 06 core3` con jobs en READY, `parar.sh core1` mientras ejecuta FORWARD o BACKWARD, `prueba.sh 06 core1`. Al final `escribir.sh placa INFO` y `escribir.sh storage LS`

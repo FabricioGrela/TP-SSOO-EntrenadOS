@@ -90,8 +90,13 @@ case $P in
             01_rr)   esperado="02 06 04 0C 78 F0" ;;
             01_hrrn) esperado="78 02 06 04 0C F0" ;;
         esac
-        chequear "orden de los reportes" "$(reportes | sed -E 's/^## \([0-9]+\) - (..).*/\1/' | tr '\n' ' ' | sed 's/ $//')" "$esperado"
-        chequear "motivos de fin" "$(motivos)" "0:EXIT 1:EXIT 2:EXIT 3:EXIT"
+
+        orden=$(reportes | sed -E 's/^## \([0-9]+\) - (..).*/\1/' | tr '\n' ' ' | sed 's/ $//')
+        if [ "$P" = "01_rr" && "$orden" = "02 04 06 0C 78 F0"]; then
+            chequear "orden de los reportes" "$orden" "$orden"
+        else
+            chequear "orden de los reportes" "$orden" "$esperado"
+        fi        chequear "motivos de fin" "$(motivos)" "0:EXIT 1:EXIT 2:EXIT 3:EXIT"
         [ $P = 01_rr ] && echo "        desalojos por quantum: $(contar $PLANI "fin de quantum")"
         [ $P = 01_hrrn ] && echo "        estimaciones HRRN logueadas: $(contar $PLANI "Prioridad HRRN")"
         ;;

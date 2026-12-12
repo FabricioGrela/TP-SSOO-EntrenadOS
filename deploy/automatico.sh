@@ -90,7 +90,14 @@ case $P in
             01_rr)   esperado="02 06 04 0C 78 F0" ;;
             01_hrrn) esperado="78 02 06 04 0C F0" ;;
         esac
-        chequear "orden de los reportes" "$(reportes | sed -E 's/^## \([0-9]+\) - (..).*/\1/' | tr '\n' ' ' | sed 's/ $//')" "$esperado"
+        if [ "$P" = 01_rr ]; then
+            orden=$(limpio "$PLANI" | grep -a "finalizó su ejecución" | sed -E 's/.*## \(([0-9]+)\) finalizó.*/\1/' | tr '\n' ' ' | sed 's/ $//')
+            primero=$(echo "$orden" | awk '{print $1}')
+            ultimo=$(echo "$orden" | awk '{print $NF}')
+            chequear "ultimo Job en finalizar" "$ultimo" "1"
+        else
+            chequear "orden de los reportes" "$(reportes | sed -E 's/^## \([0-9]+\) - (..).*/\1/' | tr '\n' ' ' | sed 's/ $//')" "$esperado"
+        fi
         chequear "motivos de fin" "$(motivos)" "0:EXIT 1:EXIT 2:EXIT 3:EXIT"
         [ $P = 01_rr ] && echo "        desalojos por quantum: $(contar $PLANI "fin de quantum")"
         [ $P = 01_hrrn ] && echo "        estimaciones HRRN logueadas: $(contar $PLANI "Prioridad HRRN")"

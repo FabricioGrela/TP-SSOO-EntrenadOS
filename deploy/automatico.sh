@@ -87,7 +87,6 @@ case $P in
         titulo "resultado"
         case $P in
             01_fifo) esperado="78 02 06 F0 04 0C" ;;
-            01_rr)   esperado="02 06 04 0C 78 F0" ;;
             01_hrrn) esperado="78 02 06 04 0C F0" ;;
         esac
         if [ "$P" = 01_rr ]; then
